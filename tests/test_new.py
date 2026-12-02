@@ -127,6 +127,18 @@ def test_new_takes_territory_from_the_flag_anywhere(fx: Fixture):
     )
 
 
+def test_new_into_an_unlinked_territory_points_at_its_router_line(fx: Fixture):
+    """A territory no checkout's silo links to loads in no session, so only its ROUTER.md
+    line can send a session to a new memory there. One memory sat unreachable that way for two
+    weeks before a retro caught it (2026-12-02): writing it is the moment to check."""
+    rc, out, err = new(fx, "lab-fan-curve", "-d", "Fans ramp at 60C.", "-t", "home/lab")
+    assert rc == 0, err
+    assert "home/lab is linked to no checkout" in out and "ROUTER.md" in out
+    rc, out, err = new(fx, "kit-cable", "-d", "The kit takes USB-C.")  # console/kit is linked
+    assert rc == 0, err
+    assert "linked to no checkout" not in out
+
+
 def test_new_never_relists_a_superseded_memory(fx: Fixture):
     """console/kit's hand-written index omits nothing, so drop kit-sync-v1's line: it is
     superseded, and indexing a new memory must not bring it back."""

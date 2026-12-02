@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+import time
 
 from conftest import Fixture, hook_cmd, mem_cmd, run
 
@@ -134,6 +136,32 @@ def test_bash_reads_writes_and_searches_are_logged(fx: Fixture):
         ("search", "territories", "Bash"),
     ]
     assert all(e["ms"] >= 0 and e["session"] == "s1" for e in evs(fx))
+
+
+def test_bash_write_needs_the_named_file_itself_to_have_changed(fx: Fixture):
+    """The shape of a real command from 2026-12-01, paths swapped for the fixture's: a memory
+    read with rg, then a heredoc written to the scratchpad. The `>` is not a write of the
+    memory, which had not changed in four weeks, yet the whole command used to count as
+    writing every file it named, and the retro's stale-write report listed it."""
+    f = fx.store / KIT / "kit-sync-design.md"
+    old = time.time() - 30 * 86400
+    os.utime(f, (old, old))
+    cmd = (
+        f'rg -n -i "sync" -A6 ~/.claude/memory/{KIT}/kit-sync-design.md | head -30\n'
+        "cat > /private/tmp/scratchpad/check.py <<'EOF'\nimport os\nEOF"
+    )
+    assert bash(fx, cmd) == (0, "")
+    f.write_text(f.read_text() + "\nedited\n")  # the same command, after a real write
+    assert bash(fx, cmd) == (0, "")
+    assert [(e["event"], e["path"]) for e in evs(fx)] == [
+        ("read", f"{KIT}/kit-sync-design.md"),
+        ("write", f"{KIT}/kit-sync-design.md"),
+    ]
+
+
+def test_bash_removing_a_memory_is_a_write(fx: Fixture):
+    assert bash(fx, f"rm ~/.claude/memory/{KIT}/no-longer-here.md") == (0, "")
+    assert [(e["event"], e["path"]) for e in evs(fx)] == [("write", f"{KIT}/no-longer-here.md")]
 
 
 def test_bash_relative_paths_resolve_against_a_cwd_in_the_store(fx: Fixture):

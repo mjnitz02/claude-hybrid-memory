@@ -10,10 +10,14 @@ a match: a silo is reached through `projects/<p>/memory/`.
 Bash matters because most memory traffic goes through it (`cat`, `sed -n`, `rg`, a python
 edit), and from Read|Write|Edit alone the log saw 3 events in a day of heavy use. For a Bash
 call, every store path the command names becomes an event: a file is a `write` when the
-command looks like it writes (`sed -i`, a redirect, `write_text`, `mv`, ...), else a
-`read`; a store directory searched with `rg`/`grep`/`find`/`ls` and no file named is a
-`search`. A heuristic, by design: it counts what was touched, not exactly how. Writes are
-also counted exactly from the store's git history (`mem events stats`). A command that runs
+command looks like it writes (`sed -i`, a redirect, `write_text`, `mv`, ...) AND that file
+was modified within WRITE_WINDOW_S or is gone, else a `read`; a store directory searched
+with `rg`/`grep`/`find`/`ls` and no file named is a `search`. The mtime gate is per file:
+the write pattern only says the command wrote *something*, which once made a memory read
+with `rg` beside a heredoc to the scratchpad count as written (retro 2026-12-02). Still a
+heuristic: a file another session wrote inside the window can read as this one's write, and
+a backgrounded command's later writes are missed. Writes are also counted exactly from the
+store's git history (`mem events stats`). A command that runs
 `mem` is skipped, since `mem` logs its own reads and writes.
 
 For a memory file it appends a `read` or `write` event. A write also refreshes the cache
@@ -49,6 +53,9 @@ PROJECTS = Path(os.environ.get("CLAUDE_PROJECTS_DIR", Path.home() / ".claude" / 
 TOOLS = {"Read": "read", "Write": "write", "Edit": "write"}
 SKIP = {"events", ".cache", ".git"}
 MAX_BASH_EVENTS = 40  # a sweep over a whole territory is one call, not a flood
+# The hook fires when the command ends, and a foreground command runs at most 10 minutes, so
+# a file it wrote was modified at most this long ago. A minute of slack.
+WRITE_WINDOW_S = 660
 
 
 def _maybe_memory(raw: str) -> bool:
@@ -169,16 +176,28 @@ def bash_events(cmd: str, cwd: str, store: Path) -> list[tuple[str, str]]:
         quiet,
     )
     out: dict[str, str] = {}
+    now = time.time()
     for f in files:
         rel = f.relative_to(store)
         if rel.parts and rel.parts[0] not in SKIP:
-            out.setdefault(str(rel), "write" if writes else "read")
+            out.setdefault(str(rel), "write" if writes and _changed(f, now) else "read")
     if not out and re.search(r"\b(?:rg|grep|find|ls|bfs)\b", cmd):
         for d in dirs:
             rel = d.relative_to(store)
             if not rel.parts or rel.parts[0] not in SKIP:
                 out.setdefault(str(rel), "search")
     return [(e, p) for p, e in out.items()]
+
+
+def _changed(f: Path, now: float) -> bool:
+    """Whether `f` changed within the window, or is gone (an `rm`, or a `mv` source). A read
+    leaves mtime alone, so a file a writing command only names, such as one read with `rg`
+    before a heredoc goes to the scratchpad, stays a read. A `mv` destination keeps its old
+    mtime and reads as a read; its source is the write."""
+    try:
+        return now - f.stat().st_mtime <= WRITE_WINDOW_S
+    except OSError:
+        return True
 
 
 def _after_write(store: Path, rel: str, session: str) -> str:

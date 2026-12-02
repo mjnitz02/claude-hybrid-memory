@@ -6,7 +6,10 @@ pointer line hand-added to MEMORY.md (inside the rendered block, where the next 
 erases it). `mem new` is the recipe that does not: correct frontmatter, then the index brought
 up to date the same way a landing does (`apply.reindex`: a rendered index re-renders, a
 hand-written one gains a bare `- slug: description` line), then the near-duplicate note the
-PostToolUse hook gives a new file.
+PostToolUse hook gives a new file. Into a territory no checkout links to (one whose subject is
+a shape or a slice rather than a repo), it also says that only the territory's ROUTER.md line
+can route a session to the new memory: a memory written into one once sat unreachable for two
+weeks, until a retrospective noticed.
 
 It stamps `last_verified:` with today. A memory is written from what the session just saw, so
 the claim is as verified as it will ever be on the day it lands. And it requires `--volatility`
@@ -46,6 +49,7 @@ class Made:
     hint: str = ""
     rendered: bool = True  # False: a hand-written index, where the line was appended
     group_note: str = ""  # how -g was resolved, when it was not an exact match
+    linked: bool = True  # False: no silo links here, so only ROUTER.md routes to it
 
 
 class Refused(ValueError):
@@ -198,7 +202,21 @@ def make(
         render.markers((tdir / "MEMORY.md").read_text(encoding="utf-8", errors="replace"))
     )
     rel = f"territories/{territory}/{p.name}"
-    return Made(p, territory, rel, _near(root, rel), rendered, note)
+    return Made(p, territory, rel, _near(root, rel), rendered, note, linked(tdir))
+
+
+def linked(tdir: Path) -> bool:
+    """Whether any checkout's silo symlinks to this territory, i.e. whether any session
+    auto-loads it. Without one, its ROUTER.md line is the only way a session finds it."""
+    from claude_hybrid_memory.hooks.session_start import PROJECTS
+
+    want = os.path.realpath(tdir)
+    try:
+        return any(
+            m.is_symlink() and os.path.realpath(m) == want for m in PROJECTS.glob("*/memory")
+        )
+    except OSError:
+        return True  # advisory only: when unsure, say nothing
 
 
 def _near(root: Path, rel: str) -> str:
@@ -327,6 +345,12 @@ def main(argv: list[str]) -> int:
             + (f" and --group {a.group!r} was NOT honoured" if a.group else "")
             + f". Move the line under the right heading, "
             f"or adopt the index with `mem render {territory} --adopt`."
+        )
+    if not made.linked:
+        print(
+            f"{territory} is linked to no checkout, so no session loads it on its own: a "
+            f"session finds this memory only through {territory}'s line in ROUTER.md. Check "
+            "that its PULL WHEN would send a session here, and widen it if not. Advisory."
         )
     if made.hint:
         print(made.hint)
