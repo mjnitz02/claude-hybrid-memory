@@ -105,48 +105,74 @@ def test_fix_strips_retired_fields_nested_under_harness_metadata(fx: Fixture):
     )
 
 
-def test_fix_flattens_the_harness_metadata_block(fx: Fixture):
-    """Synthetic, in the shape of the 228 real files of 2026-11-04: the harness's own keys
-    go, everything else moves up a level, a top-level key wins over its nested copy, and
-    `modified` survives only where there is no last_verified to stand in for it."""
+# Captured verbatim from Claude Code 2.1.334 on 2026-12-02: `mem new`-shaped frontmatter put
+# through a Write at the projects/*/memory/ spelling of a store path.
+HARNESS_STAMPED = (
+    '---\nname: zz-probe-link\ndescription: "PROBE: throwaway, delete me"\nmetadata:\n'
+    "  node_type: memory\n  kind: territory\n  role: reference\n  volatility: live\n"
+    "  last_verified: 2026-12-02\n  originSessionId: 608104a9-5652-4d90-bfdf-189b6aa6cac6\n"
+    "  modified: 2026-12-02T14:10:15.921Z\n---\n\nProbe body.\n"
+)
+
+
+def test_fix_flattens_the_harness_metadata_block_and_keeps_its_receipt(fx: Fixture):
+    """The harness's own node_type/type go, everything else moves up a level, a top-level
+    key wins over its nested copy, and the receipt (originSessionId, modified) is kept: the
+    harness re-stamps, and re-nests, any file under projects/*/memory/ that lacks it."""
     from claude_hybrid_memory.fix import flatten_harness
 
-    def flat(text: str, router: bool = False) -> tuple[str, list[str]]:
-        got = flatten_harness(text, router=router)
+    def flat(text: str) -> tuple[str, list[str]]:
+        got = flatten_harness(text)
         assert got is not None, text
         return got
 
-    text = (
+    new, actions = flat(HARNESS_STAMPED)
+    assert new == (
+        '---\nname: zz-probe-link\ndescription: "PROBE: throwaway, delete me"\n'
+        "kind: territory\nrole: reference\nvolatility: live\nlast_verified: 2026-12-02\n"
+        "originSessionId: 608104a9-5652-4d90-bfdf-189b6aa6cac6\n"
+        "modified: 2026-12-02T14:10:15.921Z\n---\n\nProbe body.\n"
+    )
+    assert "dropped node_type" in actions and "hoisted originSessionId" in actions
+    assert flatten_harness(new) is None  # flat is a fixed point
+    # the older harness shape: a `type:`, and a nested copy of a top-level key
+    older = (
         "---\nname: kit-h\ndescription: d\nmetadata:\n  node_type: memory\n"
         "  kind: territory\n  type: project\n  originSessionId: 0000\n"
         "  modified: 2026-08-13T23:58:04.986Z\n  description: older\n"
         "last_verified: 2026-09-11\nvolatility: slow\n---\n\nBody.\n"
     )
-    new, actions = flat(text)
+    new, actions = flat(older)
     assert new == (
-        "---\nname: kit-h\ndescription: d\nkind: territory\n"
-        "last_verified: 2026-09-11\nvolatility: slow\n---\n\nBody.\n"
+        "---\nname: kit-h\ndescription: d\nkind: territory\noriginSessionId: 0000\n"
+        "modified: 2026-08-13T23:58:04.986Z\nlast_verified: 2026-09-11\nvolatility: slow\n"
+        "---\n\nBody.\n"
     )
     assert "dropped description (already at top level)" in actions
-    no_lv = text.replace("last_verified: 2026-09-11\n", "")
-    assert "modified: 2026-08-13T23:58:04.986Z\n" in flat(no_lv)[0]
-    # a router: nested maps dedent, the empty harness name goes, modified never stays
+    # a router: nested maps dedent, the empty harness name goes, the receipt stays
     router = (
         '---\nname: ""\nmetadata:\n  node_type: memory\n  territory: solo/x\n'
         "  members:\n    x:\n      mode: active\n  modified: 2026-10-24T12:59:07Z\n"
         "---\n\n# solo/x\n"
     )
-    new, _ = flat(router, router=True)
-    assert new == ("---\nterritory: solo/x\nmembers:\n  x:\n    mode: active\n---\n\n# solo/x\n")
+    new, _ = flat(router)
+    assert new == (
+        "---\nterritory: solo/x\nmembers:\n  x:\n    mode: active\n"
+        "modified: 2026-10-24T12:59:07Z\n---\n\n# solo/x\n"
+    )
     assert flatten_harness("---\nname: a\nkind: territory\n---\nB.\n") is None
 
 
-def test_audit_warns_on_a_harness_written_memory(fx: Fixture):
+def test_audit_notes_a_harness_stamped_memory_for_refine_only(fx: Fixture):
+    """Cosmetic (the loader hoists the block), so an INFO a plain `mem audit` hides."""
     from claude_hybrid_memory.audit.structure import check_structure
+    from claude_hybrid_memory.findings import INFO
+    from claude_hybrid_memory.spec import REFINE_CODES
 
     mems, _ = scan_store(fx.store)
     f = [x for x in check_structure(mems) if x.code == "harness-frontmatter"]
     assert [x.path.rsplit("/", 1)[1] for x in f] == ["lab-backup-plan.md"]
+    assert {x.level for x in f} == {INFO} and "harness-frontmatter" in REFINE_CODES
 
 
 def test_fix_dry_run_writes_nothing(fx: Fixture):

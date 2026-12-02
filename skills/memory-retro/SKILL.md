@@ -44,7 +44,7 @@ claims to check: hand the user the count and the `mem fix --write` that strips t
 `docs/self-verification.md`, *Verify-on-use: what the retro measures*:
 
     mem events stats --since <last_retrospective>   # `mem verified` checks, then stale writes
-    mem audit --scan store | grep -c stale-live
+    mem audit --scan store | grep stale-live   # one grouped line: the count is its `xN`
 
 Report the `verified` count with a few of their notes, the `stale-live` count, and an
 evidence-based answer to "did a session act on a stale claim?". That answer is the last

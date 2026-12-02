@@ -58,6 +58,7 @@ AUDIT_CODES = (
     "memories-over-target",
     "field-invalid",
     "missing-kind",
+    "harness-frontmatter",
 )
 SHAPES = ("build-diary", "dated-snapshot", "accreted")
 
@@ -84,6 +85,7 @@ RANK = {
     "memories-over-target": 7,
     "field-invalid": 6,
     "missing-kind": 6,
+    "harness-frontmatter": 6,
 }
 
 DECLINED_RE = re.compile(r"`refine:([^`]+)`")

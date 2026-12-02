@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+import time
 
-from conftest import Fixture, hook_cmd
+from conftest import Fixture, hook_cmd, mem_cmd, run
 
 from claude_hybrid_memory import events
 from claude_hybrid_memory.harness import silo_name
@@ -136,6 +138,32 @@ def test_bash_reads_writes_and_searches_are_logged(fx: Fixture):
     assert all(e["ms"] >= 0 and e["session"] == "s1" for e in evs(fx))
 
 
+def test_bash_write_needs_the_named_file_itself_to_have_changed(fx: Fixture):
+    """The shape of a real command from 2026-12-01, paths swapped for the fixture's: a memory
+    read with rg, then a heredoc written to the scratchpad. The `>` is not a write of the
+    memory, which had not changed in four weeks, yet the whole command used to count as
+    writing every file it named, and the retro's stale-write report listed it."""
+    f = fx.store / KIT / "kit-sync-design.md"
+    old = time.time() - 30 * 86400
+    os.utime(f, (old, old))
+    cmd = (
+        f'rg -n -i "sync" -A6 ~/.claude/memory/{KIT}/kit-sync-design.md | head -30\n'
+        "cat > /private/tmp/scratchpad/check.py <<'EOF'\nimport os\nEOF"
+    )
+    assert bash(fx, cmd) == (0, "")
+    f.write_text(f.read_text() + "\nedited\n")  # the same command, after a real write
+    assert bash(fx, cmd) == (0, "")
+    assert [(e["event"], e["path"]) for e in evs(fx)] == [
+        ("read", f"{KIT}/kit-sync-design.md"),
+        ("write", f"{KIT}/kit-sync-design.md"),
+    ]
+
+
+def test_bash_removing_a_memory_is_a_write(fx: Fixture):
+    assert bash(fx, f"rm ~/.claude/memory/{KIT}/no-longer-here.md") == (0, "")
+    assert [(e["event"], e["path"]) for e in evs(fx)] == [("write", f"{KIT}/no-longer-here.md")]
+
+
 def test_bash_relative_paths_resolve_against_a_cwd_in_the_store(fx: Fixture):
     assert bash(fx, "cat kit-sync-design.md", cwd=fx.store / KIT) == (0, "")
     assert [e["path"] for e in evs(fx)] == [f"{KIT}/kit-sync-design.md"]
@@ -151,8 +179,6 @@ def test_bash_outside_the_store_and_mem_itself_are_ignored(fx: Fixture):
 
 
 def test_mem_show_and_find_log_their_own_reads(fx: Fixture):
-    from conftest import mem_cmd, run
-
     env = {**fx.env(), "CLAUDE_CODE_SESSION_ID": "s9"}
     assert run(mem_cmd("show", "kit-sync-design"), env)[0] == 0
     assert run(mem_cmd("find", "sync"), env)[0] == 0
@@ -170,10 +196,9 @@ def test_mem_show_and_find_log_their_own_reads(fx: Fixture):
 def test_a_harness_write_into_a_rendered_territory_re_renders_it(fx: Fixture):
     """The console_tools miss of 2026-10-31, replayed: the harness recipe writes a memory
     through the silo symlink with its own nested frontmatter, then hand-adds a pointer line
-    inside the rendered block. The hook gives the memory its line from its description and
-    leaves the memory file exactly as written."""
-    from conftest import mem_cmd, run
-
+    inside the rendered block. The hook gives the memory its line from its description. The
+    memory file stays exactly as written: its description is not valid YAML (": " inside a
+    plain scalar), and a flatten that would not read back is refused."""
     from claude_hybrid_memory import render
 
     rc, _, err = run(mem_cmd("render", "console/kit", "--adopt", "--write"), fx.env())
@@ -198,6 +223,27 @@ def test_a_harness_write_into_a_rendered_territory_re_renders_it(fx: Fixture):
     assert post(fx, "Edit", silo / "MEMORY.md")[0] == 0
     text = idx.read_text()
     assert "hand line" not in text and text.count("kit-miyoo-card") == 1
+
+
+def test_a_harness_stamped_write_is_flattened_with_its_receipt(fx: Fixture):
+    """Claude Code 2.1.334's stamp, captured 2026-12-02, written through the silo path. The
+    hook folds it flat and keeps originSessionId, so the harness only dates it from then on;
+    the index line still comes from its description."""
+    from test_silos_fix import HARNESS_STAMPED
+
+    rc, _, err = run(mem_cmd("render", "console/kit", "--adopt", "--write"), fx.env())
+    assert rc == 0, err
+    mem = fx.projects / silo_name(str(fx.repo)) / "memory" / "zz-probe-link.md"
+    mem.write_text(HARNESS_STAMPED)
+    assert post(fx, "Write", mem)[0] == 0
+    assert mem.read_text() == (
+        '---\nname: zz-probe-link\ndescription: "PROBE: throwaway, delete me"\n'
+        "kind: territory\nrole: reference\nvolatility: live\nlast_verified: 2026-12-02\n"
+        "originSessionId: 608104a9-5652-4d90-bfdf-189b6aa6cac6\n"
+        "modified: 2026-12-02T14:10:15.921Z\n---\n\nProbe body.\n"
+    )
+    idx = (fx.store / "territories/console/kit/MEMORY.md").read_text()
+    assert "- zz-probe-link: PROBE: throwaway, delete me" in idx
 
 
 def test_a_write_into_a_hand_written_territory_leaves_its_index_alone(fx: Fixture):

@@ -48,17 +48,20 @@ def check_structure(mems: list[Memory], superseded: frozenset = frozenset()) -> 
                 )
             )
         if isinstance(m.meta.get("metadata"), dict):
-            # The harness's auto-memory recipe (a Write plus nested `metadata:`) is the one
-            # write path a session is handed by default, and it used to pass with an INFO
-            # (eval 2026-11-04). A WARN, so the session that just did it sees it.
+            # Claude Code stamps any file written under projects/*/memory/ that has no
+            # `originSessionId`, nesting its keys under `metadata:`. The loader hoists them,
+            # so nothing reads wrong, and the PostToolUse hook flattens it (receipt kept) as
+            # soon as the stamping Write or Edit lands; what is left is older than the hook
+            # or came in by another path. Cosmetic, so refine-only: a WARN here fired on
+            # every machine for something the harness does on its own (2026-12-02).
             out.append(
                 Finding(
-                    WARN,
+                    INFO,
                     "harness-frontmatter",
                     rel,
-                    "written the harness's auto-memory way (nested `metadata:`); "
-                    "`mem fix --write` flattens it. Write memories with `mem new`, "
-                    "which also sets volatility (fixable)",
+                    "harness-stamped (nested `metadata:`); reads correctly. "
+                    "`mem fix --write` flattens it and keeps originSessionId, so the "
+                    "harness leaves it flat from then on (fixable)",
                 )
             )
         old = [k for k in OBSOLETE_FIELDS if k in m.meta]

@@ -69,8 +69,9 @@ def git_writes(root: Path, since: str | None) -> dict | None:
 
 def stale_writes(root: Path, evs: list[dict]) -> list[dict]:
     """Memories a session wrote while they were past their window, with no `mem verified` on
-    them from that same session. An exact join over the store's own events, never a
-    transcript heuristic.
+    them from that same session. A join over the store's own events, never a transcript
+    heuristic. The join is exact; a Bash `write` it reads is the PostToolUse hook's
+    inference (a writing command naming the file, whose mtime then moved), not a record.
 
     Judged per (session, path) and as of that session's first touch of the file, from the
     file as the store's last commit before then held it (sessions commit at their end), plus

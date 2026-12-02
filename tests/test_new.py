@@ -15,7 +15,13 @@ from claude_hybrid_memory.store import parse_frontmatter
 KIT = "territories/console/kit"
 
 
-def new(fx: Fixture, *args: str, body: str = "The body.\n", cwd: Path | None = None):
+def new(
+    fx: Fixture,
+    *args: str,
+    body: str = "The body.\n",
+    cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+):
     """`mem new`, passing `-v live` unless the test names its own volatility, status or
     record flag: the requirement has a test of its own."""
     if not {"-v", "--volatility", "-s", "--status", "--record"} & set(args):
@@ -25,7 +31,7 @@ def new(fx: Fixture, *args: str, body: str = "The body.\n", cwd: Path | None = N
         input=body,
         capture_output=True,
         text=True,
-        env=fx.env(),
+        env={**fx.env(), **(env or {})},
         cwd=cwd or fx.repo,
         timeout=60,
     )
@@ -61,6 +67,16 @@ def test_new_writes_store_frontmatter_and_indexes_a_hand_written_territory(fx: F
     # and nothing a session runs afterwards complains about it
     rc, out, _ = run(mem_cmd("audit", "--json", "--scan", "store"), fx.env())
     assert not [f for f in json.loads(out) if "kit-card-reader" in f["path"]]
+
+
+def test_new_writes_the_harness_receipt_when_in_a_session(fx: Fixture):
+    """With `originSessionId` present, Claude Code only dates the file on a later write
+    through projects/*/memory/, instead of nesting every key under `metadata:`."""
+    sid = "608104a9-5652-4d90-bfdf-189b6aa6cac6"
+    rc, _, err = new(fx, "kit-receipt", "-d", "Has a receipt.", env={"CLAUDE_CODE_SESSION_ID": sid})
+    assert rc == 0, err
+    meta, _, problems = parse_frontmatter((fx.store / KIT / "kit-receipt.md").read_text())
+    assert not problems and meta["originSessionId"] == sid and "metadata" not in meta
 
 
 def test_new_re_renders_a_rendered_territory(fx: Fixture):
@@ -109,6 +125,18 @@ def test_new_takes_territory_from_the_flag_anywhere(fx: Fixture):
         "- lab-disk-spin: Disks park after 60 minutes."
         in (fx.store / "territories/home/lab/MEMORY.md").read_text()
     )
+
+
+def test_new_into_an_unlinked_territory_points_at_its_router_line(fx: Fixture):
+    """A territory no checkout's silo links to loads in no session, so only its ROUTER.md
+    line can send a session to a new memory there. One memory sat unreachable that way for two
+    weeks before a retro caught it (2026-12-02): writing it is the moment to check."""
+    rc, out, err = new(fx, "lab-fan-curve", "-d", "Fans ramp at 60C.", "-t", "home/lab")
+    assert rc == 0, err
+    assert "home/lab is linked to no checkout" in out and "ROUTER.md" in out
+    rc, out, err = new(fx, "kit-cable", "-d", "The kit takes USB-C.")  # console/kit is linked
+    assert rc == 0, err
+    assert "linked to no checkout" not in out
 
 
 def test_new_never_relists_a_superseded_memory(fx: Fixture):

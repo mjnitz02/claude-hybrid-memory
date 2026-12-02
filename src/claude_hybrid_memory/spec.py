@@ -45,6 +45,7 @@ REFINE_CODES = frozenset(
         "memories-over-cap",
         "field-invalid",
         "missing-kind",
+        "harness-frontmatter",
     }
 )
 

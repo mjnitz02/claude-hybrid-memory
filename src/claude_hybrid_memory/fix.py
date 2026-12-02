@@ -68,19 +68,24 @@ def quote_frontmatter(text: str) -> tuple[str, list[str]] | None:
     return new, sorted(k for _, k in quoted)
 
 
-# What the harness's auto-memory recipe nests under `metadata:`, and the store never reads.
-# `modified` is kept (hoisted) only where there is no last_verified, since backfill-verified
-# reads it as the date a file was written (verified.written_date).
-HARNESS_FIELDS = ("node_type", "type", "originSessionId", "modified")
+# What the harness's auto-memory recipe nests under `metadata:` that the store never reads.
+HARNESS_FIELDS = ("node_type", "type")
+# The harness's provenance receipt, kept (hoisted) on every flatten. Claude Code stamps a
+# file under `projects/*/memory/` only while it has no `originSessionId`: the stamp folds
+# every key but name/description under `metadata:`. A file that has one, nested or
+# top-level, only gets its `modified` line dated. Dropping the receipt was what re-nested
+# a repaired file on its next harness write (probed on 2.1.334, 2026-12-02).
+HARNESS_RECEIPT = ("originSessionId", "modified")
 
 
-def flatten_harness(text: str, router: bool = False) -> tuple[str, list[str]] | None:
+def flatten_harness(text: str) -> tuple[str, list[str]] | None:
     """Fold a harness `metadata:` block into flat frontmatter: drop HARNESS_FIELDS, hoist
-    everything else one level (a key already at the top level wins, as the loader's hoist
-    already decided), and drop the harness's empty `name: ""`. As text, so comments and flow
-    style survive. None when there is no block, or the result would not read back with
-    every kept value unchanged. A router (MEMORY.md) has no last_verified to stand in for,
-    so it never keeps `modified`."""
+    everything else one level, the HARNESS_RECEIPT included so the harness leaves the flat
+    file flat from then on (a key already at the top level wins, as the loader's hoist
+    already decided), and drop the harness's empty `name: ""`. As text, so comments and
+    flow style survive. None when there is no block, or the result would not read back
+    with every kept value unchanged. A router (MEMORY.md) is flattened the same way: the
+    harness stamps it like any other file."""
     if not text.startswith("---"):
         return None
     end = text.find("\n---", 3)
@@ -98,11 +103,6 @@ def flatten_harness(text: str, router: bool = False) -> tuple[str, list[str]] | 
         j += 1
     block, top = lines[i + 1 : j], lines[:i] + lines[j:]
     top_keys = {m.group(1) for ln in top if (m := re.match(r"^([A-Za-z_][\w.-]*)\s*:", ln))}
-    has_lv = (
-        router
-        or "last_verified" in top_keys
-        or any(re.match(r"^\s+last_verified\s*:", ln) for ln in block)
-    )
     base = min((len(ln) - len(ln.lstrip()) for ln in block if ln.strip()), default=0)
     kept, actions, skip = [], [], False
     for ln in block:
@@ -111,9 +111,7 @@ def flatten_harness(text: str, router: bool = False) -> tuple[str, list[str]] | 
         depth = len(ln) - len(ln.lstrip())
         if depth == base:
             key = ln.strip().split(":", 1)[0].strip()
-            drop = (
-                key in HARNESS_FIELDS and not (key == "modified" and not has_lv)
-            ) or key in top_keys
+            drop = key in HARNESS_FIELDS or key in top_keys
             skip = drop
             if drop:
                 actions.append(
@@ -274,7 +272,7 @@ def do_fix(mems: list[Memory], routers: dict, write: bool, stamp_today: bool) ->
     for r in routers.values():
         text = rewrite_links(r.raw)
         what = ["updated renamed file references"] if text != r.raw else []
-        flat = flatten_harness(text, router=True)
+        flat = flatten_harness(text)
         if flat:
             text = flat[0]
             what.append("flattened harness metadata: (" + ", ".join(flat[1]) + ")")
