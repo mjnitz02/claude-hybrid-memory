@@ -14,6 +14,11 @@ or `--status` (which implies one), unless the memory is a `--record`: the writin
 knows best whether it is recording state or a fact, and that is what sets how long a later
 session can act on the claim before checking it (verify-on-use, docs/direction.md).
 
+It also writes `originSessionId:` from `CLAUDE_CODE_SESSION_ID` when the session sets it. That is
+Claude Code's provenance receipt: the harness stamps any file under `projects/*/memory/` that
+lacks one, folding every key but name/description under `metadata:`, and only dates a file that
+has one (fix.HARNESS_RECEIPT). With it, a later harness edit leaves the memory flat.
+
 Creation only. Updating a memory is an ordinary edit to its file; replacing one is
 `mem supersede`. It never commits: the session-end hook does that for the whole session.
 Nothing it prints is about size. Fitting the index is render's job and fixing what render had
@@ -24,6 +29,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -56,6 +62,7 @@ def frontmatter(
     status: str | None = None,
     record: bool = False,
     today: dt.date | None = None,
+    session: str | None = None,
 ) -> str:
     q = lambda s: json.dumps(s, ensure_ascii=False)  # noqa: E731 - YAML reads JSON strings
     lines = [
@@ -74,6 +81,8 @@ def frontmatter(
         lines.append(f"group: {q(group)}")
     if record:
         lines.append("tier: record")
+    if session:
+        lines.append(f"originSessionId: {q(session)}")
     return "\n".join(lines) + "\n---\n"
 
 
@@ -169,6 +178,7 @@ def make(
             volatility=volatility,
             status=status,
             record=record,
+            session=os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip() or None,
         )
         + "\n"
         + body.strip("\n")

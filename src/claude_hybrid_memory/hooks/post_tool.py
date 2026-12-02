@@ -22,14 +22,19 @@ memories it closely resembles; for an existing file carrying accretion markers, 
 time this session writes it, that it is due a split into state plus records (direction §15 Phase
 3: split "when next touched", never in a bulk pass). It never blocks.
 
-A Write or Edit into a rendered territory (a memory, or its MEMORY.md) re-renders that
-territory's index, which is the one file it changes. That is the backstop for a session that
-followed the harness's auto-memory recipe instead of `mem new`: the new memory gets its index
-line from its description, and a pointer hand-added inside the rendered block is replaced
-rather than left for the next render to erase. It never rewrites a memory's frontmatter: the
-store already reads the harness's nested `metadata:` (store.parse_frontmatter), and the harness
-re-nests it on its next write anyway. Bash writes are only logged, since a command's write is a
-guess and a render run on a guess could land mid-edit.
+A Write or Edit of a store file that Claude Code stamped is flattened back in place. The
+harness stamps any file written through `projects/*/memory/` that has no `originSessionId`,
+folding every key but name/description under `metadata:`; a file that has one only gets its
+`modified` line dated. So flattening with the receipt kept (fix.flatten_harness) is stable, and
+this is the one frontmatter rewrite the hook makes. (Until 2026-12-02 the flatten dropped the
+receipt, which is what made the harness re-nest a repaired file on its next write.)
+
+A Write or Edit into a rendered territory (a memory, or its MEMORY.md) then re-renders that
+territory's index. That is the backstop for a session that followed the harness's auto-memory
+recipe instead of `mem new`: the new memory gets its index line from its description, and a
+pointer hand-added inside the rendered block is replaced rather than left for the next render
+to erase. Bash writes are only logged, since a command's write is a guess and a rewrite or
+render run on a guess could land mid-edit.
 """
 
 from __future__ import annotations
@@ -79,6 +84,7 @@ def main(t0: float | None = None) -> int:
 
     hint = ""
     if event == "write":
+        _flatten(real)
         hint = _after_write(store, str(rel), data.get("session_id", ""))
         _rerender(store, rel)
     events.append(
@@ -200,6 +206,22 @@ def _after_write(store: Path, rel: str, session: str) -> str:
         "neither); if it overlaps, consider merging instead. Advisory only."
     )
     return "\n".join(lines)
+
+
+def _flatten(path: Path) -> None:
+    """Fold a harness `metadata:` block back into flat frontmatter, receipt kept. A text
+    check first, so a write with no block never imports the fixer."""
+    try:
+        text = path.read_text(encoding="utf-8")
+        end = text.find("\n---", 3)
+        if not text.startswith("---\n") or end == -1 or "\nmetadata:" not in text[3:end]:
+            return
+        from claude_hybrid_memory.fix import flatten_harness
+
+        if flat := flatten_harness(text):
+            path.write_text(flat[0], encoding="utf-8")
+    except Exception:  # a hook never breaks a session
+        pass
 
 
 def _rerender(store: Path, rel: Path) -> None:

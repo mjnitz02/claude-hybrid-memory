@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 
-from conftest import Fixture, hook_cmd
+from conftest import Fixture, hook_cmd, mem_cmd, run
 
 from claude_hybrid_memory import events
 from claude_hybrid_memory.harness import silo_name
@@ -151,8 +151,6 @@ def test_bash_outside_the_store_and_mem_itself_are_ignored(fx: Fixture):
 
 
 def test_mem_show_and_find_log_their_own_reads(fx: Fixture):
-    from conftest import mem_cmd, run
-
     env = {**fx.env(), "CLAUDE_CODE_SESSION_ID": "s9"}
     assert run(mem_cmd("show", "kit-sync-design"), env)[0] == 0
     assert run(mem_cmd("find", "sync"), env)[0] == 0
@@ -170,10 +168,9 @@ def test_mem_show_and_find_log_their_own_reads(fx: Fixture):
 def test_a_harness_write_into_a_rendered_territory_re_renders_it(fx: Fixture):
     """The console_tools miss of 2026-10-31, replayed: the harness recipe writes a memory
     through the silo symlink with its own nested frontmatter, then hand-adds a pointer line
-    inside the rendered block. The hook gives the memory its line from its description and
-    leaves the memory file exactly as written."""
-    from conftest import mem_cmd, run
-
+    inside the rendered block. The hook gives the memory its line from its description. The
+    memory file stays exactly as written: its description is not valid YAML (": " inside a
+    plain scalar), and a flatten that would not read back is refused."""
     from claude_hybrid_memory import render
 
     rc, _, err = run(mem_cmd("render", "console/kit", "--adopt", "--write"), fx.env())
@@ -198,6 +195,27 @@ def test_a_harness_write_into_a_rendered_territory_re_renders_it(fx: Fixture):
     assert post(fx, "Edit", silo / "MEMORY.md")[0] == 0
     text = idx.read_text()
     assert "hand line" not in text and text.count("kit-miyoo-card") == 1
+
+
+def test_a_harness_stamped_write_is_flattened_with_its_receipt(fx: Fixture):
+    """Claude Code 2.1.334's stamp, captured 2026-12-02, written through the silo path. The
+    hook folds it flat and keeps originSessionId, so the harness only dates it from then on;
+    the index line still comes from its description."""
+    from test_silos_fix import HARNESS_STAMPED
+
+    rc, _, err = run(mem_cmd("render", "console/kit", "--adopt", "--write"), fx.env())
+    assert rc == 0, err
+    mem = fx.projects / silo_name(str(fx.repo)) / "memory" / "zz-probe-link.md"
+    mem.write_text(HARNESS_STAMPED)
+    assert post(fx, "Write", mem)[0] == 0
+    assert mem.read_text() == (
+        '---\nname: zz-probe-link\ndescription: "PROBE: throwaway, delete me"\n'
+        "kind: territory\nrole: reference\nvolatility: live\nlast_verified: 2026-12-02\n"
+        "originSessionId: 608104a9-5652-4d90-bfdf-189b6aa6cac6\n"
+        "modified: 2026-12-02T14:10:15.921Z\n---\n\nProbe body.\n"
+    )
+    idx = (fx.store / "territories/console/kit/MEMORY.md").read_text()
+    assert "- zz-probe-link: PROBE: throwaway, delete me" in idx
 
 
 def test_a_write_into_a_hand_written_territory_leaves_its_index_alone(fx: Fixture):

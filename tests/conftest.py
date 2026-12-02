@@ -150,6 +150,8 @@ class Fixture:
             CLAUDE_PROJECT_DIR=str(cwd or self.repo),
         )
         e.pop("PYTHONPATH", None)
+        # set inside a Claude Code session; `mem new` writes it, so tests opt in explicitly
+        e.pop("CLAUDE_CODE_SESSION_ID", None)
         return e
 
 
