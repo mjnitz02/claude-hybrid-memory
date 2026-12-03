@@ -307,7 +307,10 @@ def legacy(root: Path) -> None:
     storegit.git_dir(root).rename(root / ".git")
 
 
-def test_the_repository_sits_beside_the_store_and_git_inside_finds_none(fx: Fixture):
+def test_the_repository_sits_beside_the_store_and_git_inside_finds_none(fx: Fixture, monkeypatch):
+    for k in ("AUTHOR", "COMMITTER"):  # a CI runner has no git identity of its own
+        monkeypatch.setenv(f"GIT_{k}_NAME", "Fixture")
+        monkeypatch.setenv(f"GIT_{k}_EMAIL", "fixture@example.invalid")
     r = storegit.init(fx.store, "2026-12-03")
     assert r.status == "committed", r.detail
     assert storegit.git_dir(fx.store) == fx.store.parent / "memory.git"
