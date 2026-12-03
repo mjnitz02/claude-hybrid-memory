@@ -28,7 +28,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from claude_hybrid_memory import storegit
+from claude_hybrid_memory import links, storegit
 from claude_hybrid_memory.fix import desired_slug
 from claude_hybrid_memory.migrate import plan as P
 from claude_hybrid_memory.render import (
@@ -383,12 +383,12 @@ def land(root: Path, la: Landing, plan: dict, inv: dict, legacy_dir: Path | None
         "notes": notes,
     }
     silo_dir = legacy_dir / la.silo / "memory" if legacy_dir else None
-    if silo_dir and silo_dir.is_dir() and not silo_dir.is_symlink():
+    if silo_dir and silo_dir.is_dir() and not links.is_link(silo_dir):
         pre = silo_dir.with_name("memory.premigration")
         if pre.exists():
             raise RuntimeError(f"{pre} already exists; the silo is left as it was")
         silo_dir.rename(pre)
-        silo_dir.symlink_to(tdir)
+        links.link_dir(silo_dir, tdir)
         rec["premigration"] = str(pre)
     return rec
 
@@ -459,7 +459,7 @@ def undo(root: Path, silo: str, legacy_dir: Path | None) -> str:
     restored = False
     if legacy_dir:
         link, pre = legacy_dir / silo / "memory", legacy_dir / silo / "memory.premigration"
-        if pre.is_dir() and link.is_symlink():
+        if pre.is_dir() and links.is_link(link):
             link.unlink()
             pre.rename(link)
             restored = True

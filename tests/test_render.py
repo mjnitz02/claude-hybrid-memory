@@ -6,7 +6,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from conftest import Fixture, hook_cmd, mem_cmd, run
+from conftest import Fixture, hook_cmd, mem_cmd, run, tail
 from test_storegit import git, init
 
 from claude_hybrid_memory import render
@@ -136,7 +136,7 @@ def test_superseded_and_dropped_is_not_unlisted_or_orphaned(fx: Fixture):
     grouped(fx)
     render.write_adoption(fx.store, render.adopt(fx.store, "console/kit"))
     rc, out, _ = run(mem_cmd("audit", "--json", "--scan", "store"), fx.env())
-    found = {(f["code"], f["path"].rsplit("/", 1)[-1]) for f in json.loads(out)}
+    found = {(f["code"], tail(f["path"])) for f in json.loads(out)}
     assert ("router-unlisted", "kit-sync-v1.md") not in found
     assert ("orphan", "kit-sync-v1.md") not in found
     assert ("superseded-still-indexed", "MEMORY.md") not in found
@@ -224,7 +224,7 @@ def test_every_territory_is_on_the_map_and_every_memory_in_its_index(fx: Fixture
     (fx.store / "territories/home/attic").mkdir()
     (fx.store / "territories/home/attic/MEMORY.md").write_text("# home/attic\n\n## MEMORIES\n")
     rc, out, _ = run(mem_cmd("audit", "--json", "--scan", "store"), fx.env())
-    found = {(f["level"], f["code"], "/".join(f["path"].split("/")[-2:])) for f in json.loads(out)}
+    found = {(f["level"], f["code"], tail(f["path"], 2)) for f in json.loads(out)}
     assert rc == 1
     assert ("error", "router-missing-territory", "attic/MEMORY.md") in found
     assert ("error", "router-unlisted", "kit/kit-unlisted-orphan.md") in found

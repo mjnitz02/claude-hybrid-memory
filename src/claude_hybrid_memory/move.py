@@ -24,7 +24,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from claude_hybrid_memory import storegit
+from claude_hybrid_memory import links, storegit
 from claude_hybrid_memory.findings import ERROR, INFO, WARN, Finding
 from claude_hybrid_memory.migrate import plan as P
 
@@ -248,7 +248,7 @@ def _silos(mv: Move, legacy: Path, old_dir: Path) -> None:
     target = old_dir.resolve()
     for silo in sorted(legacy.iterdir()):
         md = silo / "memory"
-        if md.is_symlink() and Path(os.path.realpath(md)) == target:
+        if links.is_link(md) and Path(os.path.realpath(md)) == target:
             mv.links.append(md)
 
 
@@ -260,7 +260,9 @@ def _prose(ch: Change, root: Path, tok: re.Pattern) -> None:
             continue
         for n, ln in enumerate(_text(ch, p).split("\n"), 1):
             if tok.search(ln):
-                ch.notes.append(Finding(WARN, "mv-prose", f"{rel}:{n}", ln.strip()[:120]))
+                ch.notes.append(
+                    Finding(WARN, "mv-prose", f"{rel.as_posix()}:{n}", ln.strip()[:120])
+                )
 
 
 def plan_territory(root: Path, legacy: Path, old: str, new: str) -> Move | list[Finding]:
@@ -299,7 +301,9 @@ def describe(root: Path, mv: Move, done: bool) -> list[Finding]:
         Finding(
             INFO,
             "mv-edit",
-            str(p.relative_to(root)).replace(f"territories/{mv.old}/", f"territories/{mv.new}/"),
+            p.relative_to(root)
+            .as_posix()
+            .replace(f"territories/{mv.old}/", f"territories/{mv.new}/"),
             "rewritten" if done else "would rewrite",
         )
         for p in sorted(mv.edits)
@@ -309,7 +313,7 @@ def describe(root: Path, mv: Move, done: bool) -> list[Finding]:
             Finding(
                 INFO,
                 "mv-edit",
-                str(P.path(root).relative_to(root)),
+                P.path(root).relative_to(root).as_posix(),
                 "rewritten" if done else "would rewrite",
             )
         )
@@ -341,7 +345,7 @@ def apply_territory(root: Path, legacy: Path, mv: Move) -> list[Finding]:
             old_dir.parent.rmdir()
         for md in mv.links:
             md.unlink()
-            md.symlink_to(new_dir)
+            links.link_dir(md, new_dir)
         if mv.plan:
             P.write(root, mv.plan)
 
@@ -377,7 +381,12 @@ def _committed(
                 f"safety commit {snap.status}: {snap.detail}; nothing moved",
             )
         ]
-    before = {(code, remap(path)) for code, path in apply.errors(root, legacy)}
+
+    # compared with `/` separators, which is what `remap` matches; reported as found
+    def posix(path: str) -> str:
+        return path.replace("\\", "/")
+
+    before = {(code, remap(posix(path))) for code, path in apply.errors(root, legacy)}
     write()
     render.render_all(root)
     c = storegit.commit(root, trigger, subject=subject)
@@ -387,7 +396,8 @@ def _committed(
         out.append(Finding(INFO, "mv-committed", c.sha, c.detail))
     out += [
         Finding(ERROR, "mv-new-error", path, f"{code} appeared after the move; {undo}")
-        for code, path in sorted(apply.errors(root, legacy) - before)
+        for code, path in sorted(apply.errors(root, legacy))
+        if (code, posix(path)) not in before
     ]
     return out
 
@@ -406,7 +416,7 @@ def _resolve(tdir: Path, spec: str) -> tuple[str, Path] | Finding:
                 spec,
                 "not under territories/; standing and archive moves are other operations",
             )
-        return str(rel.parent), tdir / rel
+        return rel.parent.as_posix(), tdir / rel
     slug = spec.removesuffix(".md")
     container, _, name = slug.rpartition("/")
     if name in ("MEMORY", "EXPORTS"):
@@ -414,7 +424,7 @@ def _resolve(tdir: Path, spec: str) -> tuple[str, Path] | Finding:
     hits = [
         f
         for f in tdir.rglob(f"{name}.md")
-        if not container or str(f.parent.relative_to(tdir)) == container
+        if not container or f.parent.relative_to(tdir).as_posix() == container
     ]
     if not hits:
         return Finding(ERROR, "mv-no-memory", spec, "no territory memory by that name")
@@ -424,10 +434,10 @@ def _resolve(tdir: Path, spec: str) -> tuple[str, Path] | Finding:
             "mv-ambiguous",
             spec,
             "in "
-            + ", ".join(str(f.parent.relative_to(tdir)) for f in hits)
+            + ", ".join(f.parent.relative_to(tdir).as_posix() for f in hits)
             + "; say which as area/name/slug",
         )
-    return str(hits[0].parent.relative_to(tdir)), hits[0]
+    return hits[0].parent.relative_to(tdir).as_posix(), hits[0]
 
 
 def plan_files(root: Path, specs: list[str], dest: str) -> FileMove | list[Finding]:
@@ -497,7 +507,12 @@ def describe_files(root: Path, fm: FileMove, done: bool) -> list[Finding]:
         for src, f in fm.files
     ]
     out += [
-        Finding(INFO, "mv-edit", str(p.relative_to(root)), "rewritten" if done else "would rewrite")
+        Finding(
+            INFO,
+            "mv-edit",
+            p.relative_to(root).as_posix(),
+            "rewritten" if done else "would rewrite",
+        )
         for p in sorted(fm.edits)
     ]
     return out + fm.notes
@@ -733,7 +748,7 @@ def plan_archive(
                 Finding(
                     WARN,
                     "mv-gate",
-                    str(f.relative_to(root)),
+                    f.relative_to(root).as_posix(),
                     "a gate: take its text out of the territory's GATES "
                     "section, and check GATES.md's pointer",
                 )
@@ -773,7 +788,7 @@ def plan_archive(
             ar.links = [
                 s / "memory"
                 for s in sorted(legacy.iterdir())
-                if (s / "memory").is_symlink() and Path(os.path.realpath(s / "memory")) == target
+                if links.is_link(s / "memory") and Path(os.path.realpath(s / "memory")) == target
             ]
     _retire_refs(ar, tdir, leaving)
     if not ar.territory:
@@ -804,7 +819,7 @@ def plan_archive(
         for n in ar.notes
         if not (
             n.code == "mv-prose"
-            and any(n.path.startswith(str(f.relative_to(root)) + ":") for f in leaving)
+            and any(n.path.startswith(f.relative_to(root).as_posix() + ":") for f in leaving)
         )
     ]
     return ar
@@ -832,7 +847,12 @@ def describe_archive(root: Path, ar: Archive, done: bool) -> list[Finding]:
             for s, f in ar.files
         ]
     out += [
-        Finding(INFO, "mv-edit", str(p.relative_to(root)), "rewritten" if done else "would rewrite")
+        Finding(
+            INFO,
+            "mv-edit",
+            p.relative_to(root).as_posix(),
+            "rewritten" if done else "would rewrite",
+        )
         for p in sorted(ar.edits)
     ]
     out += [

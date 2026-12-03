@@ -12,10 +12,11 @@ import os
 import subprocess
 import sys
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 
 import pytest
 
+from claude_hybrid_memory import links
 from claude_hybrid_memory.harness import silo_name
 
 REPO = Path(__file__).resolve().parents[1]
@@ -145,6 +146,7 @@ class Fixture:
         e = dict(os.environ)
         e.update(
             HOME=str(self.home),
+            USERPROFILE=str(self.home),  # what Path.home() reads on Windows
             CLAUDE_MEMORY_STORE=str(self.store),
             CLAUDE_PROJECTS_DIR=str(self.projects),
             CLAUDE_PROJECT_DIR=str(cwd or self.repo),
@@ -172,7 +174,7 @@ def build(base: Path, oversized: bool = False) -> Fixture:
     elsewhere.mkdir(parents=True)
     silo = projects / silo_name(str(repo))
     silo.mkdir(parents=True)
-    (silo / "memory").symlink_to(store / "territories" / "console" / "kit")
+    links.link_dir(silo / "memory", store / "territories" / "console" / "kit")
     if oversized:
         # Past MAX_CHARS (32,000): one huge standing directive, then a router big enough that
         # shortening every directive is not enough and trailing map sections must go too.
@@ -220,3 +222,8 @@ def mem_cmd(*args: str) -> list[str]:
 
 def hook_cmd() -> list[str]:
     return mem_cmd("hook", "session-start")
+
+
+def tail(path: str, n: int = 1) -> str:
+    """The last `n` parts of a path joined with `/`, whatever separator the OS used."""
+    return "/".join(PurePath(path).parts[-n:])

@@ -33,7 +33,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from claude_hybrid_memory import storegit
+from claude_hybrid_memory import links, storegit
 from claude_hybrid_memory.findings import ERROR, INFO, WARN, Finding
 from claude_hybrid_memory.hooks import session_start
 
@@ -49,7 +49,7 @@ TEMPLATES = ("MACHINE.md", "GATES.md", "ROUTER.md", "RETRO.md")
 # the two together), and what the pre-plugin settings.json entries ran.
 HOOKS = {
     "SessionStart": ("startup|resume|clear|compact", "session-start"),
-    "PostToolUse": ("Read|Write|Edit|Bash", "post-tool"),
+    "PostToolUse": ("Read|Write|Edit|Bash|PowerShell", "post-tool"),
     "SessionEnd": (None, "session-end"),
 }
 
@@ -273,9 +273,9 @@ def ensure_git(root: Path, dry: bool, today: str) -> list[Finding]:
 def ensure_dev_link(repo: Path, claude: Path, dry: bool) -> list[Finding]:
     """`--dev`: symlink the checkout into ~/.claude/skills as the plugin itself."""
     dest = claude / "skills" / PLUGIN
-    if dest.is_symlink() and Path(os.path.realpath(dest)) == repo.resolve():
+    if links.is_link(dest) and Path(os.path.realpath(dest)) == repo.resolve():
         return [Finding(INFO, "install-ok", str(dest), f"loads this checkout ({repo})")]
-    if dest.exists() and not dest.is_symlink():
+    if dest.exists() and not links.is_link(dest):
         return [
             Finding(
                 ERROR,
@@ -286,9 +286,9 @@ def ensure_dev_link(repo: Path, claude: Path, dry: bool) -> list[Finding]:
         ]
     if not dry:
         dest.parent.mkdir(parents=True, exist_ok=True)
-        if dest.is_symlink():
+        if links.is_link(dest):
             dest.unlink()
-        dest.symlink_to(repo.resolve())
+        links.link_dir(dest, repo.resolve())
     return [
         Finding(
             INFO,
@@ -322,7 +322,11 @@ def ensure_plugin(
     for name in sorted(names):
         link = skills / name
         target = Path(os.path.realpath(link))
-        if link.is_symlink() and target.parent.name == "skills" and (target / "SKILL.md").exists():
+        if (
+            links.is_link(link)
+            and target.parent.name == "skills"
+            and (target / "SKILL.md").exists()
+        ):
             if not dry:
                 link.unlink()
             out.append(
@@ -407,14 +411,25 @@ def ensure_rules(claude_md: Path, root: Path, dry: bool) -> list[Finding]:
 CHECK_SESSION = "mem-install-check"
 
 
+def _hook_argv(mem: str, name: str) -> list[str]:
+    """Windows cannot exec bin/mem (a `#!/bin/sh` script) directly; Claude Code runs hooks
+    there through Git Bash, so the check does the same. Forward slashes, because the shim
+    finds its root by splitting $0 on `/`."""
+    if os.name != "nt":
+        return [mem, "hook", name]
+    bash = os.environ.get("CLAUDE_CODE_GIT_BASH_PATH") or shutil.which("bash") or "bash"
+    return [bash, Path(mem).as_posix(), "hook", name]
+
+
 def _hook(mem: str, name: str, payload: dict, env: dict) -> tuple[int, str, float]:
     t0 = time.perf_counter()
     try:
         p = subprocess.run(
-            [mem, "hook", name],
+            _hook_argv(mem, name),
             input=json.dumps(payload),
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             env=env,
             timeout=30,
         )

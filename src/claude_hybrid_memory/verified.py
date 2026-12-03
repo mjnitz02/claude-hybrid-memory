@@ -100,7 +100,7 @@ def plan(root: Path, baseline_dates: dict[str, dt.date]) -> Plan:
             or str(m.meta.get("tier") or "") == "record"
         ):
             continue
-        rel = str(m.path.relative_to(root))
+        rel = m.path.relative_to(root).as_posix()
         got = storegit.first_added(root, rel)
         if got is None:
             no_hist.append(rel)

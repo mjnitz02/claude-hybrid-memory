@@ -43,7 +43,7 @@ def check_exports(root: Path, routers: dict) -> list[Finding]:
         global_router = gr.read_text(encoding="utf-8", errors="replace")
 
     for exp in sorted(tdir.rglob("EXPORTS.md")):
-        terr = str(exp.parent.relative_to(tdir))
+        terr = exp.parent.relative_to(tdir).as_posix()
         facts = _bullets(exp.read_text(encoding="utf-8", errors="replace"))
         if not facts:
             out.append(

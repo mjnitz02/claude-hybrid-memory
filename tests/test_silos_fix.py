@@ -3,8 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from conftest import Fixture
+from conftest import Fixture, tail
 
+from claude_hybrid_memory import links
 from claude_hybrid_memory.fix import desired_slug, do_fix
 from claude_hybrid_memory.harness import silo_name
 from claude_hybrid_memory.silos import do_link, silo_workdir
@@ -171,7 +172,7 @@ def test_audit_notes_a_harness_stamped_memory_for_refine_only(fx: Fixture):
 
     mems, _ = scan_store(fx.store)
     f = [x for x in check_structure(mems) if x.code == "harness-frontmatter"]
-    assert [x.path.rsplit("/", 1)[1] for x in f] == ["lab-backup-plan.md"]
+    assert [tail(x.path) for x in f] == ["lab-backup-plan.md"]
     assert {x.level for x in f} == {INFO} and "harness-frontmatter" in REFINE_CODES
 
 
@@ -191,7 +192,7 @@ def test_link_refuses_an_occupied_silo(fx: Fixture, tmp_path: Path):
     (silo / "memory" / "real-note.md").write_text("---\nname: real-note\n---\n")
     f = do_link(fx.store, fx.projects, "console/kit", target, write=True)
     assert [x.code for x in f] == ["link-silo-occupied"]
-    assert not (silo / "memory").is_symlink()
+    assert not links.is_link(silo / "memory")
 
 
 def test_link_writes_and_is_idempotent(fx: Fixture):
@@ -220,14 +221,14 @@ def test_link_names_the_silo_the_harness_reads(fx: Fixture, tmp_path: Path):
     d = (tmp_path / "console_tools").resolve()
     d.mkdir()
     do_link(fx.store, fx.projects, "home/lab", d, write=True)
-    assert (fx.projects / silo_name(str(d)) / "memory").is_symlink()
+    assert links.is_link(fx.projects / silo_name(str(d)) / "memory")
     assert "console-tools" in silo_name(str(d))
 
 
 def test_link_repoints_a_silo_whose_territory_is_gone(fx: Fixture):
     silo = fx.projects / silo_name(str(fx.elsewhere))
     silo.mkdir(parents=True, exist_ok=True)
-    (silo / "memory").symlink_to(fx.store / "territories" / "home" / "gone")
+    links.link_dir(silo / "memory", fx.store / "territories" / "home" / "gone")
     f = do_link(fx.store, fx.projects, "home/lab", fx.elsewhere, write=True)
     assert [x.code for x in f] == ["link-done", "link-members"]
     assert (silo / "memory" / "MEMORY.md").is_file()
@@ -263,3 +264,12 @@ def test_link_records_the_repo_in_members_and_keeps_the_rest(fx: Fixture, tmp_pa
         "  b: {owner: self, mode: active}\nconsumes: none\n---\n# x\n"
     )
     assert has_member(out, "a") and has_member(out, "b") and not has_member(out, "c")
+
+
+def test_a_wsl_share_name_is_found_among_the_joiners():
+    from claude_hybrid_memory.silos import _joins
+
+    # the harness wrote `ubuntu-24.04` as `ubuntu-24-04`; the share is tried every way back
+    assert "ubuntu-24.04" in _joins(["ubuntu", "24", "04"])
+    assert _joins(["solo"]) == ["solo"]
+    assert len(_joins(["a", "b", "c", "d"])) == 27

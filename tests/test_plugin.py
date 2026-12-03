@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from conftest import REPO
@@ -52,6 +54,26 @@ def test_no_directory_a_plugin_would_misread():
     assert os.access(REPO / "bin" / "mem", os.X_OK)
 
 
+def sh(f: Path, *args: str) -> list[str]:
+    """How to run a `#!/bin/sh` file: directly, or on Windows through Git Bash, as Claude
+    Code runs hooks there."""
+    if sys.platform != "win32":
+        return [str(f), *args]
+    return [shutil.which("bash") or "bash", f.as_posix(), *args]
+
+
+def shim_root(root: Path) -> str:
+    """The root as the shim computes it (`pwd -P`): on Windows a Git Bash path, /c/..."""
+    if sys.platform != "win32":
+        return str(root)
+    p = subprocess.run(
+        [shutil.which("bash") or "bash", "-c", 'cd "$1" && pwd -P', "_", root.as_posix()],
+        capture_output=True,
+        text=True,
+    )
+    return p.stdout.strip()
+
+
 def shim_without_uv(tmp_path: Path) -> Path:
     """A copy of the plugin's shim on a box with no uv anywhere it looks."""
     root = tmp_path / "plugin"
@@ -62,7 +84,7 @@ def shim_without_uv(tmp_path: Path) -> Path:
     )
     assert "/nonexistent/uv" in text
     f = root / "bin" / "mem"
-    f.write_text(text)
+    f.write_text(text, newline="\n")
     f.chmod(0o755)
     return f
 
@@ -72,7 +94,7 @@ def test_shim_without_uv_fails_open_and_says_why(tmp_path: Path):
     env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "XDG_CACHE_HOME": str(tmp_path / "c")}
 
     def go(*args: str) -> subprocess.CompletedProcess:
-        return subprocess.run([str(f), *args], capture_output=True, text=True, env=env, input="")
+        return subprocess.run(sh(f, *args), capture_output=True, text=True, env=env, input="")
 
     p = go("hook", "session-start")
     ctx = json.loads(p.stdout)["hookSpecificOutput"]["additionalContext"]
@@ -90,14 +112,30 @@ def test_shim_fast_path_runs_the_stamped_venv(tmp_path: Path):
     (root / "uv.lock").write_text("")
     venv = tmp_path / "c" / "claude-hybrid-memory" / "venv"
     (venv / "bin").mkdir(parents=True)
-    (venv / "bin" / "mem").write_text('#!/bin/sh\necho "venv mem $*"\n')
+    (venv / "bin" / "mem").write_text('#!/bin/sh\necho "venv mem $*"\n', newline="\n")
     (venv / "bin" / "mem").chmod(0o755)
-    (venv / ".plugin-root").write_text(f"{root}\n")
+    (venv / ".plugin-root").write_text(f"{shim_root(root)}\n", newline="\n")
     env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "XDG_CACHE_HOME": str(tmp_path / "c")}
-    p = subprocess.run([str(f), "log", "-n", "1"], capture_output=True, text=True, env=env)
+    p = subprocess.run(sh(f, "log", "-n", "1"), capture_output=True, text=True, env=env)
     assert p.stdout == "venv mem log -n 1\n", p.stderr
     # a newer uv.lock means a dependency changed: the fast path is refused (and, with no
     # uv here, the call fails rather than running a stale venv)
     os.utime(root / "uv.lock", (2e9, 2e9))
-    p = subprocess.run([str(f), "log"], capture_output=True, text=True, env=env)
+    p = subprocess.run(sh(f, "log"), capture_output=True, text=True, env=env)
     assert p.returncode == 127 and "venv mem" not in p.stdout
+
+
+def test_shim_runs_a_windows_layout_venv(tmp_path: Path):
+    # uv on Windows puts the entry point at Scripts/mem.exe; the shim only needs it executable
+    f = shim_without_uv(tmp_path)
+    root = f.parent.parent.resolve()
+    (root / "uv.lock").write_text("")
+    venv = tmp_path / "c" / "claude-hybrid-memory" / "venv"
+    (venv / "Scripts").mkdir(parents=True)
+    (venv / "Scripts" / "mem.exe").write_text('#!/bin/sh\necho "scripts mem $*"\n', newline="\n")
+    (venv / "Scripts" / "mem.exe").chmod(0o755)
+    (venv / ".plugin-root").write_text(f"{shim_root(root)}\n", newline="\n")
+    os.utime(root / "uv.lock", (1e9, 1e9))
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "XDG_CACHE_HOME": str(tmp_path / "c")}
+    p = subprocess.run(sh(f, "audit"), capture_output=True, text=True, env=env)
+    assert p.stdout == "scripts mem audit\n", p.stderr

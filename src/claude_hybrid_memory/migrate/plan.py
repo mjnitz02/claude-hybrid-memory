@@ -47,7 +47,7 @@ def path(root: Path) -> Path:
 def territories(root: Path) -> set[str]:
     tdir = root / "territories"
     return (
-        {str(m.parent.relative_to(tdir)) for m in tdir.rglob("MEMORY.md")}
+        {m.parent.relative_to(tdir).as_posix() for m in tdir.rglob("MEMORY.md")}
         if tdir.is_dir()
         else set()
     )

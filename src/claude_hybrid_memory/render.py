@@ -284,7 +284,7 @@ def rendered(root: Path) -> list[str]:
     if not tdir.is_dir():
         return []
     return [
-        str(p.parent.relative_to(tdir))
+        p.parent.relative_to(tdir).as_posix()
         for p in sorted(tdir.rglob("MEMORY.md"))
         if markers(p.read_text(encoding="utf-8", errors="replace"))
     ]
@@ -414,7 +414,7 @@ def check(root: Path, names: list[str] | None = None) -> list[Finding]:
     adopted = set(rendered(root))
     sup = store_graph(root).superseded() if adopted else set()
     for p in sorted(tdir.rglob("MEMORY.md")):
-        name = str(p.parent.relative_to(tdir))
+        name = p.parent.relative_to(tdir).as_posix()
         if names and name not in names:
             continue
         text = p.read_text(encoding="utf-8", errors="replace")
@@ -538,7 +538,7 @@ def check_router(root: Path) -> list[Finding]:
     tdir = root / "territories"
     out = []
     for p in sorted(tdir.rglob("MEMORY.md")):
-        name = str(p.parent.relative_to(tdir))
+        name = p.parent.relative_to(tdir).as_posix()
         if not re.search(rf"(?<![\w/-]){re.escape(name)}(?![\w/-])", text):
             out.append(
                 Finding(
@@ -573,7 +573,7 @@ def check_router(root: Path) -> list[Finding]:
                 )
             )
     indexes = sorted(tdir.rglob("MEMORY.md"))
-    names = [str(p.parent.relative_to(tdir)) for p in indexes]
+    names = [p.parent.relative_to(tdir).as_posix() for p in indexes]
     for p in indexes:
         meta, _, _ = parse_frontmatter(p.read_text(encoding="utf-8", errors="replace"))
         for key in ("consumes", "consumed_by"):

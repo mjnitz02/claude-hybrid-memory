@@ -36,6 +36,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from claude_hybrid_memory import links
 from claude_hybrid_memory.spec import ROLES, SLUG_RE, STATUSES, VOLATILITIES
 
 DEFAULT_ROLE = "reference"
@@ -213,7 +214,7 @@ def linked(tdir: Path) -> bool:
     want = os.path.realpath(tdir)
     try:
         return any(
-            m.is_symlink() and os.path.realpath(m) == want for m in PROJECTS.glob("*/memory")
+            links.is_link(m) and os.path.realpath(m) == want for m in PROJECTS.glob("*/memory")
         )
     except OSError:
         return True  # advisory only: when unsure, say nothing

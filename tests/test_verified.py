@@ -38,7 +38,7 @@ def undated(root) -> dict[str, str]:
 
     sup = superseded_paths(root)
     return {
-        str(m.path.relative_to(root)): m.container
+        m.path.relative_to(root).as_posix(): m.container
         for m in scan_store(root)[0]
         if m.path not in sup
         and m.last_verified is None

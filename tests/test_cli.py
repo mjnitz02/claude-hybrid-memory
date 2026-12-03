@@ -5,9 +5,9 @@ no-territory hook naming the command to run. Synthetic fixtures throughout."""
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from pathlib import Path, PurePath
 
-from conftest import Fixture, mem_cmd, run
+from conftest import Fixture, mem_cmd, run, tail
 
 from claude_hybrid_memory import storegit
 from claude_hybrid_memory.cli import _hoist
@@ -218,7 +218,7 @@ def test_new_keeps_the_router_count_true(fx: Fixture):
 def test_audit_scopes_to_a_territory(fx: Fixture):
     rc, out, _ = run(mem_cmd("audit", "--json", "-t", "console/kit"), fx.env())
     paths = [f["path"] for f in json.loads(out)]
-    assert paths and all("/territories/console/kit" in p for p in paths)
+    assert paths and all("/territories/console/kit" in PurePath(p).as_posix() for p in paths)
     rc, _, err = run(mem_cmd("audit", "-t", "console/nowhere"), fx.env())
     assert rc == 2 and "no territory" in err
 
@@ -291,7 +291,7 @@ def test_dup_finds_a_near_duplicate_in_the_same_territory_but_not_a_record(fx: F
     pairs = {
         frozenset(
             (
-                f["path"].rsplit("/", 1)[1],
+                tail(f["path"]),
                 f["message"].split(" with ")[1].split(":")[0].rsplit("/", 1)[1],
             )
         )
