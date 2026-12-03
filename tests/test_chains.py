@@ -8,7 +8,7 @@ import subprocess
 from conftest import Fixture, mem_cmd, run
 from test_post_tool import post
 
-from claude_hybrid_memory import cache, chains, events
+from claude_hybrid_memory import cache, chains, events, storegit
 from claude_hybrid_memory.chains import Node
 
 V1 = "territories/console/kit/kit-sync-v1.md"
@@ -211,12 +211,10 @@ def test_supersede_appends_to_an_existing_ref_and_refuses_archive_as_the_newer(f
 
 
 def test_history_shows_both_directions_and_the_git_log(fx: Fixture):
-    subprocess.run(["git", "init", "-q", str(fx.store)], check=True)
+    subprocess.run([*storegit.git_command(fx.store), "init", "-q"], check=True)
     subprocess.run(
         [
-            "git",
-            "-C",
-            str(fx.store),
+            *storegit.git_command(fx.store),
             "-c",
             "user.name=t",
             "-c",
@@ -228,12 +226,10 @@ def test_history_shows_both_directions_and_the_git_log(fx: Fixture):
         ],
         check=True,
     )
-    subprocess.run(["git", "-C", str(fx.store), "add", "-A"], check=True)
+    subprocess.run([*storegit.git_command(fx.store), "add", "-A"], check=True)
     subprocess.run(
         [
-            "git",
-            "-C",
-            str(fx.store),
+            *storegit.git_command(fx.store),
             "-c",
             "user.name=t",
             "-c",

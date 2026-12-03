@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from conftest import Fixture, mem_cmd, run
 
+from claude_hybrid_memory import storegit
 from claude_hybrid_memory.migrate import apply, inventory, summarize
 
 FAKE = r"""
@@ -371,7 +372,7 @@ def git_init(root: Path) -> None:
         ["add", "-A"],
         ["commit", "-q", "-m", "Baseline"],
     ):
-        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+        subprocess.run([*storegit.git_command(root), *args], check=True, capture_output=True)
     (root / ".gitignore").write_text(".cache/\n")
 
 
@@ -379,7 +380,7 @@ def subjects(root: Path) -> list[str]:
     import subprocess
 
     return subprocess.run(
-        ["git", "-C", str(root), "log", "--format=%s"], capture_output=True, text=True
+        [*storegit.git_command(root), "log", "--format=%s"], capture_output=True, text=True
     ).stdout.splitlines()
 
 
@@ -609,7 +610,7 @@ def _git_store(root: Path) -> None:
     import subprocess
 
     def g(*a):
-        subprocess.run(["git", "-C", str(root), *a], check=True, capture_output=True)
+        subprocess.run([*storegit.git_command(root), *a], check=True, capture_output=True)
 
     g("init", "-q")
     g("config", "user.email", "fixture@example.invalid")

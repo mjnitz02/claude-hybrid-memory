@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from conftest import REPO, mem_cmd, run
 
-from claude_hybrid_memory import install
+from claude_hybrid_memory import install, storegit
 from claude_hybrid_memory.hooks import session_start
 
 MEM = "/opt/fixture/bin/mem"
@@ -122,7 +122,7 @@ def test_fresh_machine_gets_store_history_and_no_settings(home: Path):
     assert all((store / t).is_file() for t in install.TEMPLATES)
     assert "install-edit-machine" in codes(f)
     log = subprocess.run(
-        ["git", "-C", str(store), "log", "--format=%s"], capture_output=True, text=True
+        [*storegit.git_command(store), "log", "--format=%s"], capture_output=True, text=True
     ).stdout
     assert log.startswith("Baseline: store as of")
     assert ".bm25-index.json" in (store / ".gitignore").read_text()
@@ -268,7 +268,9 @@ def test_hooks_are_run_against_a_copy_of_the_store(home: Path, tmp_path: Path):
     assert not (store / "events").exists()  # the read was logged in the copy only
     assert (
         subprocess.run(
-            ["git", "-C", str(store), "rev-list", "--count", "HEAD"], capture_output=True, text=True
+            [*storegit.git_command(store), "rev-list", "--count", "HEAD"],
+            capture_output=True,
+            text=True,
         ).stdout.strip()
         == "1"
     )
@@ -311,3 +313,35 @@ def test_a_claude_md_import_too_is_reported_never_written(home: Path):
     assert md.read_text() == before
     md.write_text("# Git\n\nOnly touch git when asked.\n")
     assert "install-imported-twice" not in codes(do(home))
+
+
+def test_a_git_dir_inside_the_store_is_moved_beside_it(home: Path, tmp_path: Path):
+    """Issue #29: a store with its own `.git` is a git root that worktree agents pick up."""
+    plugin(home)
+    do(home)
+    store = home / ".claude" / "memory"
+    gd = storegit.git_dir(store)
+    gd.rename(store / ".git")
+    f = do(home, dry=True, mem=shim(tmp_path))
+    assert any("would move" in x.message for x in f) and (store / ".git").is_dir()
+    f = do(home, mem=shim(tmp_path))
+    assert not [x for x in f if x.level == "error"], f
+    assert gd.is_dir() and not (store / ".git").exists()
+    assert "install-git-move" in codes(f) and "install-check-session-end" in codes(f)
+
+
+def test_worktree_leftovers_block_the_move_and_are_listed_not_removed(home: Path, tmp_path: Path):
+    plugin(home)
+    do(home)
+    store = home / ".claude" / "memory"
+    storegit.git_dir(store).rename(store / ".git")
+    wt = store / ".claude" / "worktrees" / "agent-a1"
+    subprocess.run(
+        ["git", "-C", str(store), "worktree", "add", "-q", "-b", "worktree-agent-a1", str(wt)],
+        check=True,
+    )
+    f = [x for x in do(home) if x.code == "install-git-stray"]
+    assert len(f) == 1 and f[0].level == "error"
+    assert f"git -C {store} worktree remove {wt}" in f[0].message
+    assert f"git -C {store} branch -d worktree-agent-a1" in f[0].message
+    assert (store / ".git").is_dir() and wt.is_dir()  # nothing moved, nothing removed

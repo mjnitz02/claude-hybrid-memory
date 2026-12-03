@@ -158,14 +158,86 @@ def ensure_store(root: Path, repo: Path, dry: bool) -> list[Finding]:
     return out
 
 
+def move_git(root: Path, dry: bool) -> list[Finding]:
+    """A store set up before 2026-12-03 has its `.git` inside it, which makes the store a
+    git root that worktrees and any other repo-from-cwd feature pick up (issue #29). Move it
+    beside the store. Leftover worktrees or branches block the move, and the user removes
+    them: they are listed, never deleted here."""
+    new = storegit.git_dir(root)
+    if dry:
+        left = storegit.stray(root)
+        if not left:
+            return [Finding(INFO, "install-git-move", str(root / ".git"), f"would move to {new}")]
+    else:
+        r = storegit.move_out(root)
+        if r.status == "moved":
+            return [
+                Finding(
+                    INFO,
+                    "install-git-move",
+                    str(new),
+                    f"moved the store's .git here, out of {root} (HEAD {r.sha}); `git` inside "
+                    "the store now finds no repository, by design",
+                )
+            ]
+        left = storegit.stray(root) if (root / ".git").is_dir() and not new.exists() else []
+        if not left:
+            return [Finding(ERROR, "install-git-move", str(root / ".git"), r.detail)]
+    g = f"git -C {root}"
+    steps = []
+    for item in left:
+        kind, rest = item.split(" ", 1)
+        name = rest.split(" (", 1)[0]
+        if kind == "worktree" and "prunable" in rest:
+            steps.append(f"`{g} worktree prune` ({item})")
+        elif kind == "worktree":
+            force = " -f -f" if "locked" in rest else ""
+            steps.append(f"`{g} worktree remove{force} {name}` ({item}; check it is clean first)")
+        elif "NOT merged" in rest:
+            steps.append(
+                f"{item}: its commits are not on the store's branch; "
+                f"look before `{g} branch -D {name}`"
+            )
+        else:
+            steps.append(f"`{g} branch -d {name}` ({item})")
+    return [
+        Finding(
+            ERROR,
+            "install-git-stray",
+            str(root / ".git"),
+            f"{'would not' if dry else 'did not'} move the store's .git to {new}: it has "
+            "leftovers from worktree agents (issue #29). Remove them, then re-run "
+            "`mem install`. This is the one time git is run on the store by hand: "
+            + "; ".join(steps),
+        )
+    ]
+
+
 def ensure_git(root: Path, dry: bool, today: str) -> list[Finding]:
+    out = []
+    if (root / ".git").is_dir():
+        out = move_git(root, dry)
+        if any(f.level == ERROR for f in out):
+            return out
+    elif (root / ".git").exists():
+        return [
+            Finding(
+                ERROR,
+                "install-git",
+                str(root / ".git"),
+                "a .git file, not a directory, makes the store a git root; left alone. "
+                "Remove it once you know where it points",
+            )
+        ]
     if storegit.is_repo(root):
+        # a dry run leaves an unmoved .git where it is
+        where = root / ".git" if (root / ".git").is_dir() else storegit.git_dir(root)
         missing = storegit.ignore_missing(root)
         if not missing:
-            return [Finding(INFO, "install-ok", str(root / ".git"), "store has its own history")]
+            return out + [Finding(INFO, "install-ok", str(where), "store has its own history")]
         if not dry:
             storegit.ensure_ignore(root)
-        return [
+        return out + [
             Finding(
                 INFO,
                 "install-gitignore",
@@ -369,6 +441,8 @@ def check_hooks(root: Path, mem: str, repo: Path, claude: Path = CLAUDE) -> list
     with tempfile.TemporaryDirectory(prefix="mem-install-check-") as tmp:
         copy = Path(tmp) / "memory"
         shutil.copytree(root, copy, symlinks=True, ignore=shutil.ignore_patterns(".cache"))
+        if storegit.git_dir(root).is_dir():
+            shutil.copytree(storegit.git_dir(root), storegit.git_dir(copy), symlinks=True)
         env = {
             **os.environ,
             "CLAUDE_MEMORY_STORE": str(copy),
@@ -432,7 +506,7 @@ def check_hooks(root: Path, mem: str, repo: Path, claude: Path = CLAUDE) -> list
         rc, so, ms = _hook(
             mem, "session-end", {"reason": "other", "session_id": CHECK_SESSION}, env
         )
-        left = storegit.pending(copy) if storegit.is_repo(copy) else ["(no .git)"]
+        left = storegit.pending(copy) if storegit.is_repo(copy) else ["(no repository)"]
         if rc == 0 and not left:
             out.append(
                 Finding(

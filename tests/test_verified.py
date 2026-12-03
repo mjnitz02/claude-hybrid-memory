@@ -8,7 +8,7 @@ import subprocess
 
 from conftest import Fixture, mem_cmd, run
 
-from claude_hybrid_memory import verified
+from claude_hybrid_memory import storegit, verified
 from claude_hybrid_memory.store import parse_frontmatter, scan_store
 
 D = dt.date(2026, 9, 11)
@@ -17,7 +17,7 @@ D = dt.date(2026, 9, 11)
 def git(root, *args, date: str | None = None) -> str:
     env = {**os.environ, **({"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date} if date else {})}
     return subprocess.run(
-        ["git", "-C", str(root), *args], capture_output=True, text=True, check=True, env=env
+        [*storegit.git_command(root), *args], capture_output=True, text=True, check=True, env=env
     ).stdout
 
 
