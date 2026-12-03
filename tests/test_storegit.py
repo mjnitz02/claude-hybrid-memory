@@ -13,7 +13,7 @@ from claude_hybrid_memory import events, storegit
 
 def git(root, *args) -> str:
     return subprocess.run(
-        ["git", "-C", str(root), *args], capture_output=True, text=True, check=True
+        [*storegit.git_command(root), *args], capture_output=True, text=True, check=True
     ).stdout
 
 
@@ -118,7 +118,7 @@ def test_a_hook_environment_never_redirects_the_commit(fx: Fixture, monkeypatch)
 def test_a_held_index_lock_skips_and_the_hook_stays_silent(fx: Fixture):
     init(fx.store)
     (fx.store / "standing/working-register.md").write_text("changed\n")
-    (fx.store / ".git/index.lock").write_text("")
+    (storegit.git_dir(fx.store) / "index.lock").write_text("")
     assert storegit.commit(fx.store, "test").status == "skipped"
     assert end(fx, "not json") == (0, "", "")
     assert subjects(fx.store) == ["Baseline"]
@@ -299,3 +299,59 @@ def test_events_stats_reports_stale_writes_per_session(fx: Fixture):
     code, out, _ = run(mem_cmd("events", "stats"), env=fx.env())
     assert "no `mem verified` from that session: 1" in out
     assert "session a in repo; checked later" in out
+
+
+def legacy(root: Path) -> None:
+    """A store as set up before issue #29: its repository at `.git`, inside it."""
+    init(root)
+    storegit.git_dir(root).rename(root / ".git")
+
+
+def test_the_repository_sits_beside_the_store_and_git_inside_finds_none(fx: Fixture, monkeypatch):
+    for k in ("AUTHOR", "COMMITTER"):  # a CI runner has no git identity of its own
+        monkeypatch.setenv(f"GIT_{k}_NAME", "Fixture")
+        monkeypatch.setenv(f"GIT_{k}_EMAIL", "fixture@example.invalid")
+    r = storegit.init(fx.store, "2026-12-03")
+    assert r.status == "committed", r.detail
+    assert storegit.git_dir(fx.store) == fx.store.parent / "memory.git"
+    assert storegit.git_dir(fx.store).is_dir() and not (fx.store / ".git").exists()
+    raw = subprocess.run(
+        ["git", "worktree", "add", "x"],
+        cwd=fx.store / "territories",
+        capture_output=True,
+        text=True,
+    )
+    assert raw.returncode and "not a git repository" in raw.stderr
+    (fx.store / "standing" / "new.md").write_text("x\n", encoding="utf-8")
+    assert storegit.commit(fx.store, "test").status == "committed"
+
+
+def test_move_out_moves_a_legacy_git_and_history_still_reads(fx: Fixture):
+    legacy(fx.store)
+    head = git(fx.store, "rev-parse", "HEAD").strip()
+    assert storegit.is_repo(fx.store)  # a store not yet moved keeps committing
+    r = storegit.move_out(fx.store)
+    assert r.status == "moved" and head.startswith(r.sha)
+    assert not (fx.store / ".git").exists()
+    assert storegit.resolve(fx.store, "HEAD") == head and not storegit.pending(fx.store)
+    assert storegit.move_out(fx.store).status == "skipped"
+
+
+def test_move_out_refuses_while_worktree_leftovers_remain(fx: Fixture, tmp_path: Path):
+    legacy(fx.store)
+    git(fx.store, "branch", "worktree-agent-merged")
+    git(fx.store, "worktree", "add", "-q", "-b", "worktree-agent-a1", str(tmp_path / "wt"))
+    (tmp_path / "wt" / "ROUTER.md").write_text("agent edit\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(tmp_path / "wt"), "commit", "-qam", "agent"], check=True)
+    r = storegit.move_out(fx.store)
+    assert r.status == "failed" and (fx.store / ".git").is_dir()
+    assert f"worktree {tmp_path / 'wt'}" in r.detail
+    assert "branch worktree-agent-a1 (NOT merged" in r.detail
+    assert "branch worktree-agent-merged (merged" in r.detail
+
+
+def test_move_out_refuses_when_both_repositories_exist(fx: Fixture):
+    legacy(fx.store)
+    storegit.git_dir(fx.store).mkdir()
+    r = storegit.move_out(fx.store)
+    assert r.status == "failed" and "both" in r.detail and (fx.store / ".git").is_dir()

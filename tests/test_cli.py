@@ -9,6 +9,7 @@ from pathlib import Path
 
 from conftest import Fixture, mem_cmd, run
 
+from claude_hybrid_memory import storegit
 from claude_hybrid_memory.cli import _hoist
 from claude_hybrid_memory.hooks.session_start import guess_territory
 
@@ -175,13 +176,11 @@ def test_render_check_names_an_unrendered_territory(fx: Fixture):
 def test_log_takes_a_territory_or_a_slug_and_refuses_a_typo(fx: Fixture):
     import subprocess
 
-    subprocess.run(["git", "init", "-q", str(fx.store)], check=True)
-    subprocess.run(["git", "-C", str(fx.store), "add", "-A"], check=True)
+    subprocess.run([*storegit.git_command(fx.store), "init", "-q"], check=True)
+    subprocess.run([*storegit.git_command(fx.store), "add", "-A"], check=True)
     subprocess.run(
         [
-            "git",
-            "-C",
-            str(fx.store),
+            *storegit.git_command(fx.store),
             "-c",
             "user.name=t",
             "-c",
@@ -307,13 +306,11 @@ def test_audit_changed_reports_only_uncommitted_files(fx: Fixture):
 
     rc, _, err = run(mem_cmd("audit", "--changed"), fx.env())
     assert rc == 2 and "not a git repository" in err
-    subprocess.run(["git", "init", "-q", str(fx.store)], check=True)
-    subprocess.run(["git", "-C", str(fx.store), "add", "-A"], check=True)
+    subprocess.run([*storegit.git_command(fx.store), "init", "-q"], check=True)
+    subprocess.run([*storegit.git_command(fx.store), "add", "-A"], check=True)
     subprocess.run(
         [
-            "git",
-            "-C",
-            str(fx.store),
+            *storegit.git_command(fx.store),
             "-c",
             "user.name=t",
             "-c",

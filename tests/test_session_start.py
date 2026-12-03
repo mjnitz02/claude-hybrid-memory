@@ -159,11 +159,20 @@ def test_setup_gaps_point_at_memory_setup(fx: Fixture, tmp_path: Path):
     out = session_start.output(tmp_path / "no-store", fx.elsewhere, md)
     assert "not set up" in out and "`memory-setup` skill" in out
     assert len(out) < session_start.HOOK_OUTPUT_LIMIT
-    (fx.store / ".git").mkdir(exist_ok=True)
+    gd = session_start.store_git_dir(fx.store)
+    gd.mkdir()
     assert "no history" not in session_start.output(fx.store, fx.elsewhere, md)
-    (fx.store / ".git").rmdir()
+    gd.rmdir()
     out = session_start.output(fx.store, fx.elsewhere, md)
     assert "no history" in out and "`memory-setup` skill" in out
+
+
+def test_a_git_dir_inside_the_store_asks_for_mem_install(fx: Fixture, tmp_path: Path):
+    """Issue #29: a store that is a git root hands worktree agents worktrees of itself."""
+    md = imports(fx, tmp_path)
+    (fx.store / ".git").mkdir()
+    out = session_start.output(fx.store, fx.elsewhere, md)
+    assert "still inside it" in out and "`mem install`" in out and "no history" not in out
 
 
 def test_a_parent_of_member_checkouts_offers_no_link(fx: Fixture, tmp_path: Path, monkeypatch):
@@ -178,3 +187,9 @@ def test_a_parent_of_member_checkouts_offers_no_link(fx: Fixture, tmp_path: Path
     # an unrelated directory with no linked children still gets the normal hint
     out = session_start.output(fx.store, fx.elsewhere, imports(fx, tmp_path))
     assert "NO territory" in out
+
+
+def test_the_hook_names_the_same_repository_as_storegit(fx: Fixture):
+    from claude_hybrid_memory import storegit
+
+    assert session_start.store_git_dir(fx.store) == storegit.git_dir(fx.store)

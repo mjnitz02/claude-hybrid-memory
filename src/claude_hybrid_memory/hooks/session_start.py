@@ -101,12 +101,24 @@ ALWAYS_HEAD = (
 # Fixed text, not a store file, so every machine carries it. It replaced the CLAUDE.md git
 # exception (direction §16.1, amended 2026-11-03): sessions never run git on the store, so
 # no git rule needs a carve-out, but a session reading "only touch git when asked" should
-# not mistake `mem`'s own history verbs for git use.
+# not mistake `mem`'s own history verbs for git use. Since issue #29 the store holds no
+# `.git`, so the line states a fact a session can check rather than a rule it must keep.
 STORE_GIT = (
     "Store history goes through `mem commit | log | diff | restore | revert`. Those "
     "are the memory store's own tooling, not git use under any rule about when to "
-    "touch git. `git` itself is never run on the store."
+    "touch git. The store's repository sits beside it, not in it, so `git` run inside "
+    "the store finds none: by design, not something to fix. Edit memory files by "
+    "absolute path; never `cd` into the memory directory."
 )
+
+
+def store_git_dir(store: Path) -> Path:
+    """`storegit.git_dir`, restated: the hook path may not import storegit (subprocess,
+    dataclasses, tarfile; tests/test_import_discipline.py). A test holds the two equal."""
+    real = Path(os.path.realpath(store))
+    return real.with_name(real.name + ".git")
+
+
 CLAUDE_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude"))
 CLAUDE_MD = CLAUDE_DIR / "CLAUDE.md"
 # The layer's delivery: a user-level rules file `mem install` owns and rewrites. Rules files
@@ -461,7 +473,14 @@ def output(store: Path, cwd: Path, claude_md: Path = CLAUDE_MD, write: bool = Tr
             "copy loaded this session may be older than the store. "
             "Re-read it before relying on GATES, standing or the router."
         )
-    if not (store / ".git").exists():
+    if (store / ".git").is_dir():
+        notes.append(
+            f"**The store's `.git` is still inside it** (`{store}`), so a session whose "
+            "working directory drifts into the store treats it as a project, and worktree "
+            "subagents get worktrees of the store (issue #29). Offer the user `mem install`, "
+            f"which moves it to `{store_git_dir(store)}`."
+        )
+    elif not store_git_dir(store).is_dir():
         notes.append(
             f"**The store has no history** (`{store}` is not a git repository), so "
             "nothing commits it and `mem restore` / `mem revert` cannot work. "

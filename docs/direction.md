@@ -698,6 +698,17 @@ Settled 2026-10-21 unless marked open.
    do, and this one had stopped doing anything. The import of `ALWAYS.md` moved out of
    CLAUDE.md the same day, into `~/.claude/rules/claude-hybrid-memory.md`, which `mem
    install` writes (setup.md step 3d).
+   *Amended 2026-12-03 (issue #29): the repository moved out of the store.* "Nobody runs
+   `git` on the store" held for one session at a time, but not for an orchestrator running
+   worktree subagents. A `cd` into the memory directory moved the session's working
+   directory into the store, and Claude Code then made the next subagents' worktrees in the
+   store, because the store was a git root. The rule lived only as prose in a layer
+   subagents may never load. The repository now sits beside the store at `memory.git`;
+   `storegit` passes `--git-dir` and `--work-tree` on every call, so `mem` is unchanged for
+   its callers and `git` run inside the store finds no repository. `mem install` moves an
+   old `.git` out, and refuses while worktree leftovers remain. A `WorktreeCreate` hook
+   that refused store worktrees was considered and rejected: it would have made this plugin
+   own worktree creation for every repo on the machine.
 2. **No read gate.** Reads go ahead as normal. A large file is a maintenance signal — why is
    it that big, and should it have been split? — surfaced as split candidates in `mem audit`
    and the retro (§9).

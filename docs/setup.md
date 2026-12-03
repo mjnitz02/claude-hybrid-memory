@@ -23,6 +23,8 @@ also symlinks the checkout to `~/.claude/skills/hybrid-memory`, which Claude Cod
 Every step looks before it changes anything, so it is also the repair: re-run it when
 anything below has drifted. What is already right is reported and left alone. It never
 overwrites a store file and refuses to `git init` a store sitting inside another checkout.
+`mem install --dry-run` is also the health check: it changes nothing and reports what is
+wrong.
 
 **A machine set up before the plugin** has `mem` hooks in `~/.claude/settings.json` and one
 symlink per skill in `~/.claude/skills`. With the plugin there as well, each would run
@@ -100,16 +102,29 @@ which machine it is on.
 
 ## 1b. Give the store its own history
 
-The store is a git repository of its own: one repo at the store root, not one per
+The store has a git repository of its own: one for the whole store, not one per
 territory, so a memory that moves between territories or into `archive/` keeps its history
 as a rename. It has **no remote, ever** — memory content does not cross machines. History is
 what lets a correction replace text instead of piling up beside it (`direction.md` §6).
 
+The repository sits **beside** the store, at `~/.claude/memory.git`, never inside it, so the
+store folder is not a git root. Inside it, a session that `cd`-ed into its memory directory
+had Claude Code treat the store as the project: worktree subagents got worktrees of the
+store (issue #29). Every `mem` call passes `--git-dir` and `--work-tree` itself, so nothing
+else needs to know where the repository is.
+
     cd ~/.claude/memory
-    git init
     printf '.cache/\n.DS_Store\n.bm25-index.json\n' > .gitignore
-    git add -A
-    git commit -m "Baseline: store as of <date>, before mem tooling"
+    g="git --git-dir=$HOME/.claude/memory.git --work-tree=$HOME/.claude/memory"
+    $g init -q && $g config --unset core.worktree
+    $g add -A
+    $g commit -m "Baseline: store as of <date>, before mem tooling"
+
+**A store set up before 2026-12-03** has its `.git` inside. `mem install` moves it beside
+the store and checks it reads the same afterwards. It refuses while linked worktrees, or
+any branch but the current one, remain (worktree agents' leftovers), and lists each with
+the command that removes it and whether its commits are merged. The user removes those by
+hand, which is the one time `git` is run on the store directly, and then re-runs it.
 
 `.cache/` holds the SQLite index, which is always rebuildable and never committed.
 `events/` is deliberately *not* ignored: usage history is committed with the store.
@@ -185,7 +200,7 @@ First re-renders every adopted territory index (`mem render`, `direction.md` Pha
 so a description edited in the session reaches its index line. Then it commits everything
 the store's `.gitignore` allows, memory and events together, in one
 commit with a generated message: the subject counts changes per territory, the body names
-the trigger, the session id and every path. It commits only into the store's own `.git`
+the trigger, the session id and every path. It commits only into the store's own repository
 (a store sitting inside another checkout is skipped, never committed into the parent),
 never pushes, and skips when another git operation holds the index lock. A session that
 dies before its SessionEnd leaves its changes for the next commit.
