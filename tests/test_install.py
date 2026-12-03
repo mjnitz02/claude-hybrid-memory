@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -10,10 +11,12 @@ from pathlib import Path
 import pytest
 from conftest import REPO, mem_cmd, run
 
-from claude_hybrid_memory import install, storegit
+from claude_hybrid_memory import install, links, storegit
 from claude_hybrid_memory.hooks import session_start
 
 MEM = "/opt/fixture/bin/mem"
+# what Python itself needs to start on Windows in an otherwise empty environment
+WINDOWS_ENV = {"SYSTEMROOT": os.environ["SYSTEMROOT"]} if sys.platform == "win32" else {}
 
 
 @pytest.fixture
@@ -58,7 +61,7 @@ def legacy(home: Path, other: dict) -> Path:
     claude = home / ".claude"
     (claude / "skills").mkdir(parents=True, exist_ok=True)
     for s in ("memory-setup", "memory-retro"):
-        (claude / "skills" / s).symlink_to(REPO / "skills" / s)
+        links.link_dir(claude / "skills" / s, REPO / "skills" / s)
     path = claude / "settings.json"
     path.write_text(
         json.dumps(
@@ -128,7 +131,7 @@ def test_fresh_machine_gets_store_history_and_no_settings(home: Path):
     assert ".bm25-index.json" in (store / ".gitignore").read_text()
     # the plugin carries hooks and skills: nothing is written for them
     assert not (home / ".claude" / "settings.json").exists()
-    assert not [p for p in (home / ".claude" / "skills").glob("*") if p.is_symlink()]
+    assert not [p for p in (home / ".claude" / "skills").glob("*") if links.is_link(p)]
 
 
 def test_second_run_changes_nothing(home: Path):
@@ -152,7 +155,7 @@ def test_no_plugin_warns_and_keeps_the_old_wiring(home: Path):
     f = do(home)
     assert "install-no-plugin" in codes(f)
     assert path.read_text() == before
-    assert (home / ".claude" / "skills" / "memory-retro").is_symlink()
+    assert links.is_link(home / ".claude" / "skills" / "memory-retro")
 
 
 def test_with_the_plugin_the_old_wiring_is_removed(home: Path):
@@ -161,7 +164,7 @@ def test_with_the_plugin_the_old_wiring_is_removed(home: Path):
     plugin(home)
     dry = do(home, dry=True)
     assert {"install-legacy-hook", "install-legacy-skill"} <= codes(dry)
-    assert (home / ".claude" / "skills" / "memory-retro").is_symlink()
+    assert links.is_link(home / ".claude" / "skills" / "memory-retro")
     f = do(home)
     s = json.loads(path.read_text())
     assert s == {
@@ -208,7 +211,7 @@ def test_dev_links_the_checkout_as_the_plugin(home: Path):
     assert not home.exists()
     f = install.run(claude / "memory", REPO, claude, Path(MEM), False, dev=True)
     link = claude / "skills" / "hybrid-memory"
-    assert link.is_symlink() and link.resolve() == REPO.resolve()
+    assert links.is_link(link) and link.resolve() == REPO.resolve()
     assert install.plugin_source(claude) == "skills-dir"
     assert "install-no-plugin" not in codes(f)
     again = install.run(claude / "memory", REPO, claude, Path(MEM), False, dev=True)
@@ -220,7 +223,7 @@ def test_dev_never_replaces_a_real_directory(home: Path):
     real.mkdir(parents=True)
     f = install.run(home / ".claude" / "memory", REPO, home / ".claude", Path(MEM), False, dev=True)
     assert any(x.code == "install-dev-link" and x.level == "error" for x in f)
-    assert real.is_dir() and not real.is_symlink()
+    assert real.is_dir() and not links.is_link(real)
 
 
 def test_existing_gitignore_gets_missing_patterns(home: Path):
@@ -248,11 +251,14 @@ def test_cli(home: Path, tmp_path: Path):
             "--mem",
             MEM,
         ),
-        {"PATH": "/usr/bin:/bin"},
+        {"PATH": "/usr/bin:/bin", "USERPROFILE": str(home), **WINDOWS_ENV},
     )
     assert rc == 0, err
     assert "would" in out and not home.exists()
-    rc, _, err = run(mem_cmd("install", "--repo", str(tmp_path)), {"PATH": "/usr/bin:/bin"})
+    rc, _, err = run(
+        mem_cmd("install", "--repo", str(tmp_path)),
+        {"PATH": "/usr/bin:/bin", "USERPROFILE": str(home), **WINDOWS_ENV},
+    )
     assert rc == 2 and "templates" in err
 
 
@@ -342,6 +348,6 @@ def test_worktree_leftovers_block_the_move_and_are_listed_not_removed(home: Path
     )
     f = [x for x in do(home) if x.code == "install-git-stray"]
     assert len(f) == 1 and f[0].level == "error"
-    assert f"git -C {store} worktree remove {wt}" in f[0].message
+    assert f"git -C {store} worktree remove {Path(wt).as_posix()}" in f[0].message
     assert f"git -C {store} branch -d worktree-agent-a1" in f[0].message
     assert (store / ".git").is_dir() and wt.is_dir()  # nothing moved, nothing removed

@@ -3,9 +3,9 @@ from __future__ import annotations
 import datetime as dt
 from pathlib import Path
 
-from conftest import Fixture
+from conftest import Fixture, tail
 
-from claude_hybrid_memory import audit
+from claude_hybrid_memory import audit, links
 from claude_hybrid_memory.store import scan_legacy, scan_store
 
 TODAY = dt.date(2026, 10, 21)
@@ -23,7 +23,7 @@ def scanned(fx: Fixture):
 
 def test_structure_flags_the_broken_file(fx: Fixture):
     mems, _ = scanned(fx)
-    found = {(f.code, f.path.rsplit("/", 1)[-1]) for f in audit.check_structure(mems)}
+    found = {(f.code, tail(f.path)) for f in audit.check_structure(mems)}
     assert ("missing-name", "kit_raw_notes.md") in found
     assert ("bad-slug", "kit_raw_notes.md") in found
     # a value outside a field's vocabulary is a refine item, not an error (spec.REFINE_CODES)
@@ -65,7 +65,7 @@ def test_a_superseded_file_is_not_at_fault_but_its_index_line_is(fx: Fixture):
     # listing it is what sends a session to the old word.
     _, routers = scanned(fx)
     f = audit.check_chains(fx.store, routers)
-    assert [(x.code, x.path.rsplit("/", 2)[-2:]) for x in f] == [
+    assert [(x.code, tail(x.path, 2).split("/")) for x in f] == [
         ("superseded-still-indexed", ["kit", "MEMORY.md"])
     ]
     assert "kit-sync-v1.md" in f[0].message and "console/kit/kit-sync-design" in f[0].message
@@ -95,11 +95,7 @@ def test_a_record_is_never_stale_and_needs_no_volatility(fx: Fixture):
 
 def test_retired_recipe_fields_are_flagged(fx: Fixture):
     mems, _ = scanned(fx)
-    old = {
-        f.path.rsplit("/", 1)[-1]: f
-        for f in audit.check_structure(mems)
-        if f.code == "obsolete-field"
-    }
+    old = {tail(f.path): f for f in audit.check_structure(mems) if f.code == "obsolete-field"}
     assert set(old) >= {"kit-fodder-corpus.md", "kit-bad-recipe.md"}
     assert old["kit-bad-recipe.md"].level == "info"
 
@@ -159,7 +155,7 @@ def test_split_candidates_rank_by_size_markers_and_reads(fx: Fixture):
     )
     mems, _ = scanned(fx)
     f = [x for x in audit.check_split(mems, Counter(), fx.store) if x.code == "split-candidate"]
-    assert [x.path.split("/")[-1] for x in f] == ["kit-big-log.md", "kit-big-plain.md"]
+    assert [tail(x.path) for x in f] == ["kit-big-log.md", "kit-big-plain.md"]
     # reads reorder it: the plain file is the one sessions actually pay for
     reads = Counter({"territories/console/kit/kit-big-plain.md": 5})
     f = [x for x in audit.check_split(mems, reads, fx.store) if x.code == "split-candidate"]
@@ -195,7 +191,7 @@ def test_a_silo_whose_territory_was_renamed_is_an_error(fx: Fixture):
     # so the audit used to say nothing.
     silo = fx.projects / "-Users-nobody-renamed-repo"
     silo.mkdir()
-    (silo / "memory").symlink_to(fx.store / "territories" / "home" / "gone")
+    links.link_dir(silo / "memory", fx.store / "territories" / "home" / "gone")
     by = {x.code: x for x in audit.check_silos(fx.projects, fx.store)}
     assert by["silo-dangling"].level == "error" and by["silo-dangling"].path == silo.name
 

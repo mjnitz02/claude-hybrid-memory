@@ -9,6 +9,7 @@ from pathlib import Path
 
 import yaml
 
+from claude_hybrid_memory import links
 from claude_hybrid_memory.spec import SLUG_RE, STATUS_VOLATILITY, WIKILINK_RE
 
 STORE = Path.home() / ".claude" / "memory"
@@ -222,7 +223,7 @@ def scan_store(root: Path) -> tuple[list[Memory], dict]:
     tdir = root / "territories"
     if tdir.is_dir():
         for mem_md in sorted(tdir.rglob("MEMORY.md")):
-            terr = str(mem_md.parent.relative_to(tdir))
+            terr = mem_md.parent.relative_to(tdir).as_posix()
             routers[terr] = load_file(mem_md, "store", terr)
             for f in sorted(mem_md.parent.glob("*.md")):
                 if f.name in ("MEMORY.md", "EXPORTS.md"):
@@ -246,7 +247,7 @@ def scan_legacy(root: Path) -> tuple[list[Memory], dict]:
         # A symlinked memory dir means this silo is already migrated: its files belong to
         # a territory and were counted by scan_store. Following it here would scan the
         # same file twice and report every slug as ambiguous with itself.
-        if md.is_symlink():
+        if links.is_link(md):
             continue
         name = silo.name
         for f in sorted(md.glob("*.md")):

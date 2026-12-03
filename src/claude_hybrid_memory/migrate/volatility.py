@@ -42,7 +42,7 @@ def targets(root: Path, territory: str | None = None) -> list[Target]:
             continue
         if territory and not (m.container == territory or m.container.startswith(territory + "/")):
             continue
-        out.append(Target(str(m.path.relative_to(root)), m.container, m))
+        out.append(Target(m.path.relative_to(root).as_posix(), m.container, m))
     return out
 
 

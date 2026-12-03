@@ -141,7 +141,7 @@ def test_supersede_writes_the_newer_file_only_and_logs_it(fx: Fixture):
     [e] = list(events.read_all(fx.store))
     assert (e["event"], e["path"], e["tool"]) == (
         "write",
-        str(new.relative_to(fx.store)),
+        new.relative_to(fx.store).as_posix(),
         "mem supersede",
     )
     rc, out, _ = mem(fx, "supersede", "lab-backup-plan", "lab-ssh-read-only")

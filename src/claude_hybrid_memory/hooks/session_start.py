@@ -161,7 +161,7 @@ def territory_for(cwd: Path, store: Path) -> tuple[str | None, list[str]]:
     tdir = store / "territories"
     all_t: list[str] = []
     if tdir.is_dir():
-        all_t = sorted(str(m.parent.relative_to(tdir)) for m in tdir.rglob("MEMORY.md"))
+        all_t = sorted(m.parent.relative_to(tdir).as_posix() for m in tdir.rglob("MEMORY.md"))
     # walk up looking for a git root, then check that silo's memory symlink
     probe = cwd
     for _ in range(40):
@@ -183,19 +183,20 @@ def silo_territory(cand: Path, tdir: Path) -> str | None:
     # here once meant paths with "~", "@" or a space never found their territory.
     link = PROJECTS / silo_name(str(cand)) / "memory"
     try:
-        if not link.is_symlink():
+        # `links.is_link`, restated: the hook path keeps its imports to the minimum
+        if not (link.is_symlink() or (os.name == "nt" and link.is_junction())):
             return None
         tdir_r = tdir.resolve()
         target = Path(os.path.realpath(link))
         if tdir_r == target.parent or tdir_r in target.parents:
-            return str(target.relative_to(tdir_r))
+            return target.relative_to(tdir_r).as_posix()
         # The silo points into another store (the real one, when this is a
         # scratch copy under --root): the same territory path, read here.
         parts = target.parts
         if "territories" in parts:
             rel = Path(*parts[len(parts) - parts[::-1].index("territories") :])
             if (tdir / rel / "MEMORY.md").is_file():
-                return str(rel)
+                return rel.as_posix()
     except (OSError, ValueError):
         pass
     return None
@@ -220,7 +221,7 @@ def member_checkouts(cwd: Path, tdir: Path, depth: int = 2, cap: int = 400) -> l
                 if seen > cap:
                     return found
                 if silo_territory(k, tdir):
-                    found.append(str(k.relative_to(cwd)))
+                    found.append(k.relative_to(cwd).as_posix())
                 else:
                     nxt.append(k)
         level = nxt
@@ -365,7 +366,7 @@ def import_line(store: Path) -> str:
     """The import line that loads ALWAYS.md, home-relative where it can be."""
     p = store / ALWAYS
     try:
-        return "@~/" + str(p.relative_to(Path.home()))
+        return "@~/" + p.relative_to(Path.home()).as_posix()
     except ValueError:
         return f"@{p}"
 

@@ -79,6 +79,10 @@ tasks:
 
   test:
     desc: Unit tests (synthetic fixture stores only)
+    env:
+      # the tests read and write fixtures in the default encoding; on Windows that is the
+      # ANSI code page unless Python runs in UTF-8 mode (mem itself is explicit throughout)
+      PYTHONUTF8: "1"
     cmds:
       - uv run pytest {{.CLI_ARGS}}
 

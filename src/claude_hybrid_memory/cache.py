@@ -123,18 +123,18 @@ def discover(root: Path) -> dict[str, tuple[Path, str, str]]:
     tdir = root / "territories"
     if tdir.is_dir():
         for mem_md in sorted(tdir.rglob("MEMORY.md")):
-            terr = str(mem_md.parent.relative_to(tdir))
+            terr = mem_md.parent.relative_to(tdir).as_posix()
             for f in sorted(mem_md.parent.glob("*.md")):
                 if f.name not in ("MEMORY.md", "EXPORTS.md"):
-                    found[str(f.relative_to(root))] = (f, "territory", terr)
+                    found[f.relative_to(root).as_posix()] = (f, "territory", terr)
     for f in sorted((root / "standing").glob("*.md")):
-        found[str(f.relative_to(root))] = (f, "standing", "standing")
+        found[f.relative_to(root).as_posix()] = (f, "standing", "standing")
     adir = root / "archive"
     if adir.is_dir():
         for f in sorted(adir.rglob("*.md")):
             rel = f.relative_to(adir)
             group = rel.parts[0] if len(rel.parts) > 1 else ""
-            found[str(f.relative_to(root))] = (f, "archive", f"archive/{group}".rstrip("/"))
+            found[f.relative_to(root).as_posix()] = (f, "archive", f"archive/{group}".rstrip("/"))
     return found
 
 

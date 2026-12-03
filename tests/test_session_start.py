@@ -5,6 +5,7 @@ from pathlib import Path
 
 from conftest import Fixture
 
+from claude_hybrid_memory import links
 from claude_hybrid_memory.harness import silo_name
 from claude_hybrid_memory.hooks import session_start
 
@@ -63,11 +64,10 @@ def test_retro_overdue():
 def test_territory_for_matches_harness_encoding(fx: Fixture, monkeypatch, tmp_path: Path):
     repo = (tmp_path / "iCloud~md~my vault@x_y").resolve()
     (repo / ".git").mkdir(parents=True)
-    silo = fx.projects / (
-        "-" + "-".join(re.sub(r"[^A-Za-z0-9]", "-", part) for part in repo.parts[1:])
-    )
+    # `/a/b` -> `-a-b`; on Windows `C:\a\b` -> `C--a-b`
+    silo = fx.projects / re.sub(r"[^A-Za-z0-9]", "-", str(repo))
     silo.mkdir()
-    (silo / "memory").symlink_to(fx.store / "territories" / "home" / "lab")
+    links.link_dir(silo / "memory", fx.store / "territories" / "home" / "lab")
     monkeypatch.setattr(session_start, "PROJECTS", fx.projects)
     assert session_start.territory_for(repo, fx.store)[0] == "home/lab"
 
@@ -126,7 +126,7 @@ def test_a_stale_always_md_is_rewritten_and_announced(fx: Fixture, tmp_path: Pat
 def test_a_silo_pointing_at_a_gone_territory_is_said(fx: Fixture, tmp_path: Path, monkeypatch):
     link = fx.projects / silo_name(str(fx.repo)) / "memory"
     link.unlink()
-    link.symlink_to(fx.store / "territories" / "console" / "renamed-away")
+    links.link_dir(link, fx.store / "territories" / "console" / "renamed-away")
     monkeypatch.setattr(session_start, "PROJECTS", fx.projects)
     out = session_start.output(fx.store, fx.repo, imports(fx, tmp_path))
     assert "points at console/renamed-away, which no longer exists" in out

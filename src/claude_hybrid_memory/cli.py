@@ -285,7 +285,10 @@ def _in_changed(findings, root):
             f"--changed needs the store's history; {real} is not a git repository", file=sys.stderr
         )
         return None
-    pend = {os.path.join(real, p.strip('"')) for p in storegit.pending(type(root)(real))}
+    pend = {
+        os.path.normpath(os.path.join(real, p.strip('"')))
+        for p in storegit.pending(type(root)(real))
+    }
     return [x for x in findings if os.path.realpath(str(x.path)) in pend]
 
 
@@ -803,6 +806,7 @@ def _map(a, inv: dict, have: dict, router: str) -> int:
 
 def _apply(a) -> int:
     """`mem migrate apply`: land the approved plan (fast-adoption §7)."""
+    from claude_hybrid_memory import links
     from claude_hybrid_memory.migrate import apply, inventory
     from claude_hybrid_memory.migrate import plan as P
 
@@ -814,7 +818,7 @@ def _apply(a) -> int:
     # pending, so the inventory it is checked against includes every silo it names
     names = {s["silo"] for s in plan["silos"]}
     sources = [
-        d / "memory.premigration" if (d / "memory").is_symlink() else d / "memory"
+        d / "memory.premigration" if links.is_link(d / "memory") else d / "memory"
         for d in (a.legacy / n for n in sorted(names))
     ]
     inv = inventory.build(a.root, [s for s in sources if s.is_dir()])
@@ -996,7 +1000,10 @@ def _storegit(argv: list[str]) -> int:
                 file=sys.stdout if r.status == "committed" else sys.stderr,
             )
         return 0 if r.status == "committed" else 1
-    paths = [os.path.relpath(os.path.realpath(p), root) if os.path.isabs(p) else p for p in a.paths]
+    paths = [
+        Path(os.path.relpath(os.path.realpath(p), root)).as_posix() if os.path.isabs(p) else p
+        for p in a.paths
+    ]
     if cmd in ("log", "diff"):
         # `mem log cards/cairn` and `mem log cairn-status` as a session types them, not only
         # store-relative paths. A name that is none of these says so: an empty log read as
@@ -1299,8 +1306,8 @@ def _cache(argv: list[str]) -> int:
     idx = cmd == "show" and not cache.resolve(conn, a.spec) and _territory_index(a.root, a.spec)
     if idx:
         # ROUTER says "PULL WHEN ..."; this is the pull. A territory's MEMORY.md, whole.
-        _log(a.root, "read", str(idx.relative_to(a.root)), "mem show")
-        print(f"{idx.parent.relative_to(a.root / 'territories')}  {idx}\n")
+        _log(a.root, "read", idx.relative_to(a.root).as_posix(), "mem show")
+        print(f"{idx.parent.relative_to(a.root / 'territories').as_posix()}  {idx}\n")
         print(idx.read_text(encoding="utf-8", errors="replace"), end="")
         return 0
     one = _resolve_one(conn, a.spec)
@@ -1391,7 +1398,7 @@ def _show_text(a, text: str, p, container: str, slug: str, newer: list[str], con
             from claude_hybrid_memory import relink
 
             g = cache.graph(conn)
-            node = g.nodes.get(str(p.relative_to(a.root)))
+            node = g.nodes.get(p.relative_to(a.root).as_posix())
             links = relink.backlinks(a.root, list(g.nodes.values()), node) if node else []
             print(f"  linked from ({len(links)}):" if links else "  linked from: nothing")
             for c in links:
@@ -1449,7 +1456,11 @@ def _show_at(conn, a) -> int:
     if len(rows) == 1:
         path, container, slug = rows[0]
     else:
-        path = os.path.relpath(os.path.realpath(a.spec), root) if os.path.isabs(a.spec) else a.spec
+        path = (
+            Path(os.path.relpath(os.path.realpath(a.spec), root)).as_posix()
+            if os.path.isabs(a.spec)
+            else a.spec
+        )
         path = storegit.locate(root, sha, path)
         container, slug = os.path.dirname(path).removeprefix("territories/"), Path(path).stem
     data = storegit.read_at(root, sha, path)
@@ -1666,7 +1677,7 @@ def _supersede(conn, root, old_spec: str, new_spec: str) -> int:
             render.render(root, o.container)  # a rendered index drops it itself
         else:
             for line in relink.drop_entry(r, os.path.basename(o.path)):
-                print(f"dropped from {r.relative_to(root)}: {line}")
+                print(f"dropped from {r.relative_to(root).as_posix()}: {line}")
     cache.refresh(conn, root)
     return 0
 
@@ -1786,6 +1797,7 @@ def _run_at(a, argv: list[str]) -> int:
     before and after compare line for line."""
     import contextlib
     import io
+    import json
     import os
     import tempfile
     from pathlib import Path
@@ -1816,7 +1828,12 @@ def _run_at(a, argv: list[str]) -> int:
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             rc = _run(rest + ["--root", tmp])
-    out = buf.getvalue().replace(tmp, str(root))
+
+    # as printed, and as --json escapes it (Windows backslashes are doubled there)
+    def esc(s: str) -> str:
+        return json.dumps(s)[1:-1]
+
+    out = buf.getvalue().replace(tmp, str(root)).replace(esc(tmp), esc(str(root)))
     if not a.json:
         out = f"{root} at {a.at} ({sha[:7]})\n" + out
     print(out, end="")
@@ -1977,6 +1994,13 @@ def main(argv: list[str] | None = None) -> int:
     import time
 
     t0 = time.perf_counter()
+    # Windows writes a pipe in the locale's code page (cp1252), which turns every `·` and
+    # `—` into bytes the harness, reading UTF-8, cannot decode. Store files are UTF-8; so is
+    # what mem prints, and what a hook reads on stdin.
+    if sys.platform == "win32":
+        for s in (sys.stdin, sys.stdout, sys.stderr):
+            if hasattr(s, "reconfigure"):
+                s.reconfigure(encoding="utf-8")
     args = sys.argv[1:] if argv is None else argv
     if not args or args[0] in ("-h", "--help"):
         print(__doc__)

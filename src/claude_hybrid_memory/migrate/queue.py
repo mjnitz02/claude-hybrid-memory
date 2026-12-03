@@ -121,7 +121,7 @@ def declined(root: Path) -> set[str]:
 
 def _rel(root: Path, p: str | Path) -> str:
     try:
-        return str(Path(p).relative_to(root))
+        return Path(p).relative_to(root).as_posix()
     except ValueError:
         return str(p)
 

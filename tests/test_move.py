@@ -10,7 +10,7 @@ import pytest
 from conftest import Fixture, mem_cmd, run
 from test_storegit import git, init
 
-from claude_hybrid_memory import move
+from claude_hybrid_memory import links, move
 from claude_hybrid_memory.migrate import apply
 from claude_hybrid_memory.migrate import plan as P
 
@@ -51,7 +51,7 @@ def test_an_area_move_rewrites_everything_that_names_it(store: Fixture):
     assert "territory: shop/kit\n" in index and "\n# shop/kit\n" in index
 
     # the silo follows, so the repo still loads its territory
-    link = next(p for p in fx.projects.glob("*/memory") if p.is_symlink())
+    link = next(p for p in fx.projects.glob("*/memory") if links.is_link(p))
     assert Path(os.path.realpath(link)) == (t / "shop/kit").resolve()
 
     # refs in other territories' frontmatter follow; prose is reported, not rewritten
@@ -282,7 +282,7 @@ def test_archiving_a_territory_retires_it_whole_and_unlinks_its_silos(store: Fix
     assert "the kit was sold" in (g / "WHY-ARCHIVED.md").read_text()
 
     # the repo's silo no longer loads retired memory; relinking is a separate step
-    assert not any(p.is_symlink() for p in fx.projects.glob("*/memory"))
+    assert not any(links.is_link(p) for p in fx.projects.glob("*/memory"))
     assert any(f.code == "archive-unlink" for f in out)
 
     router = (fx.store / "ROUTER.md").read_text()
@@ -321,7 +321,7 @@ def test_archiving_memories_reindexes_and_logs_each_call(store: Fixture):
     assert not (lab / "lab-backup-plan.md").exists()
     assert "lab-backup-plan" not in (lab / "MEMORY.md").read_text()
     assert "`archive/home-lab/lab-backup-plan.md`" in design.read_text()
-    assert any(p.is_symlink() for p in fx.projects.glob("*/memory"))  # silos untouched
+    assert any(links.is_link(p) for p in fx.projects.glob("*/memory"))  # silos untouched
 
     out = archived(fx, ["lab-sync-notes"], why="folded into the runbook")
     log = (fx.store / "archive/home-lab/WHY-ARCHIVED.md").read_text()

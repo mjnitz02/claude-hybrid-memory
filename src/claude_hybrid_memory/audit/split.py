@@ -83,7 +83,7 @@ def legacy_declines(root: Path) -> dict[str, str]:
 
 
 def _rel(m: Memory, root) -> str:
-    return str(m.path.relative_to(root)) if root in m.path.parents else str(m.path)
+    return m.path.relative_to(root).as_posix() if root in m.path.parents else str(m.path)
 
 
 def check_split(

@@ -98,7 +98,8 @@ def _git(root: Path, *args: str, stdin: str | None = None) -> subprocess.Complet
         [*git_command(root), *args],
         input=stdin,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=TIMEOUT,
         env=_env(),
     )
@@ -395,7 +396,8 @@ def enclosing(root: Path) -> str | None:
     r = subprocess.run(
         ["git", "-C", str(root), "rev-parse", "--show-toplevel"],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=TIMEOUT,
         env=_env(),
     )

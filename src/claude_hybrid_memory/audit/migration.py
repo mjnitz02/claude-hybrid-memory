@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
+from claude_hybrid_memory import links
 from claude_hybrid_memory.findings import ERROR, INFO, WARN, Finding
 from claude_hybrid_memory.silos import silo_workdir
 
@@ -20,10 +20,10 @@ def check_silos(legacy_root: Path, store_root: Path) -> list[Finding]:
         for f in tdir.rglob("*.md"):
             if f.name in ("MEMORY.md", "EXPORTS.md"):
                 continue
-            store_slugs[f.stem] = str(f.parent.relative_to(tdir))
+            store_slugs[f.stem] = f.parent.relative_to(tdir).as_posix()
     for silo in sorted(legacy_root.iterdir()):
         md = silo / "memory"
-        if md.is_symlink() and not (md / "MEMORY.md").is_file():
+        if links.is_link(md) and not (md / "MEMORY.md").is_file():
             # exists() follows the link, so a territory renamed or archived out from under
             # this silo would otherwise vanish from the audit without a word
             fix = (
@@ -36,15 +36,15 @@ def check_silos(legacy_root: Path, store_root: Path) -> list[Finding]:
                     ERROR,
                     "silo-dangling",
                     silo.name,
-                    f"-> {os.readlink(md)}, which is not a territory; the "
+                    f"-> {links.target(md)}, which is not a territory; the "
                     f"repo loads no memory. {fix}",
                 )
             )
             continue
         if not md.exists():
             continue
-        if md.is_symlink():
-            out.append(Finding(INFO, "silo-migrated", silo.name, f"-> {os.readlink(md)}"))
+        if links.is_link(md):
+            out.append(Finding(INFO, "silo-migrated", silo.name, f"-> {links.target(md)}"))
             continue
         files = [f for f in md.glob("*.md") if f.name != "MEMORY.md"]
         if not files:

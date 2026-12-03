@@ -6,6 +6,7 @@ import os
 import re
 from pathlib import Path
 
+from claude_hybrid_memory import links
 from claude_hybrid_memory.findings import ERROR, INFO, WARN, Finding
 from claude_hybrid_memory.harness import encode, silo_name
 
@@ -25,13 +26,62 @@ def silo_workdir(silo: str) -> Path | None:
     on its remote resolves to None too. Callers must not read it as a death certificate.
     A name the harness truncated (past 200 characters, plus a hash) cannot be walked back
     and also returns None.
+
+    On Windows a silo starts at a drive (`C--Users-...` for `C:\\Users\\...`) or at a UNC
+    share (`--wsl-localhost-ubuntu-24-04-...`). A UNC root cannot be listed, so the share is
+    found by trying joiners, and only on the WSL hosts: a lookup of any other server can
+    take seconds to fail.
     """
-    if not silo.startswith("-"):
+    start = _windows_start(silo) if os.name == "nt" else None
+    if start is not None:
+        cur, tokens = start
+        if not tokens:
+            return cur
+    elif silo.startswith("-"):
+        tokens = [t for t in silo.replace("_", "-").split("-") if t]
+        cur = Path("/")
+    else:
         return None
-    tokens = [t for t in silo.replace("_", "-").split("-") if t]
     if not tokens:
         return None
-    cur = Path("/")
+    return _walk(cur, tokens)
+
+
+WSL_HOSTS = ("wsl.localhost", "wsl$")
+
+
+def _windows_start(silo: str) -> tuple[Path, list[str]] | None:
+    """The directory a Windows silo name starts from, and the tokens left to walk."""
+    m = re.fullmatch(r"([A-Za-z])--(.*)", silo)
+    if m:
+        rest = m.group(2).replace("_", "-")
+        return Path(f"{m.group(1).upper()}:\\"), [t for t in rest.split("-") if t]
+    if not silo.startswith("--"):
+        return None
+    tokens = [t for t in silo.replace("_", "-").split("-") if t]
+    for host in WSL_HOSTS:
+        head = [t for t in encode(host).split("-") if t]
+        if tokens[: len(head)] != head:
+            continue
+        rest = tokens[len(head) :]
+        for take in range(min(len(rest), 4), 0, -1):
+            for share in _joins(rest[:take]):
+                base = Path(f"\\\\{host}\\{share}\\")
+                if base.is_dir():
+                    return base, rest[take:]
+    return None
+
+
+def _joins(parts: list[str]) -> list[str]:
+    """Every way the harness's `-` between these tokens could have been `-`, `.` or `_`."""
+    out = [parts[0]]
+    for p in parts[1:]:
+        out = [o + j + p for o in out for j in "-._"]
+    return out
+
+
+def _walk(cur: Path, tokens: list[str]) -> Path | None:
+    """Greedy walk down from `cur`, matching runs of tokens against real directory names."""
     i = 0
     while i < len(tokens):
         try:
@@ -96,8 +146,8 @@ def do_link(
 
     # A link whose territory is gone (renamed, archived) holds nothing, so re-pointing it
     # strands nothing; only a link to a live territory needs a deliberate unlink.
-    dangling = md.is_symlink() and not md.exists()
-    if md.is_symlink() and not dangling:
+    dangling = links.is_link(md) and not md.exists()
+    if links.is_link(md) and not dangling:
         cur = Path(os.path.realpath(md))
         if cur == tpath.resolve():
             out.append(Finding(INFO, "link-already", silo.name, f"already -> {territory}"))
@@ -147,7 +197,7 @@ def do_link(
         md.unlink()
     elif md.is_dir():
         md.rename(silo / "memory.premigration")
-    md.symlink_to(tpath)
+    links.link_dir(md, tpath)
     out.append(Finding(INFO, "link-done", silo.name, f"-> {territory}"))
     if not listed:
         text = index.read_text(encoding="utf-8", errors="replace")

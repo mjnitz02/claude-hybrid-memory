@@ -17,6 +17,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from claude_hybrid_memory import links
 from claude_hybrid_memory.audit.dup import OVERLAP, toks
 from claude_hybrid_memory.audit.split import SPLIT_BYTES
 from claude_hybrid_memory.migrate import workdir
@@ -89,7 +90,7 @@ def pending_silos(legacy: Path) -> list[Path]:
         md = silo / "memory"
         if (
             md.is_dir()
-            and not md.is_symlink()
+            and not links.is_link(md)
             and any(f.name != "MEMORY.md" for f in md.glob("*.md"))
         ):
             out.append(md)
@@ -155,7 +156,7 @@ def build(root: Path, sources: list[Path]) -> dict:
     for src in sources:
         # a landed silo's files live on in memory.premigration, under the same silo name
         name = src.parent.name if src.name in ("memory", "memory.premigration") else src.name
-        wd = silo_workdir(name) if name.startswith("-") else None
+        wd = silo_workdir(name)
         s = SiloRecord(name, str(src), str(wd) if wd else None, _repo_name(name, wd))
         index = src / "MEMORY.md"
         s.index = index.read_text(encoding="utf-8", errors="replace") if index.is_file() else ""
@@ -174,7 +175,7 @@ def build(root: Path, sources: list[Path]) -> dict:
     repo_rx = {r: re.compile(rf"(?<![\w-])(?<!Users/){re.escape(r)}(?![\w-])", re.I) for r in repos}
     by_slug = {m.slug: f"{s.silo}/{m.path.name}" for s, m in mems}
     by_slug.update(
-        {m.slug: str(m.path.relative_to(root)) for m in store_mems if root in m.path.parents}
+        {m.slug: m.path.relative_to(root).as_posix() for m in store_mems if root in m.path.parents}
     )
     inbound: dict[str, list[str]] = {}
     for s, m in mems:
@@ -183,14 +184,18 @@ def build(root: Path, sources: list[Path]) -> dict:
     for m in store_mems:
         for t in m.links:
             if root in m.path.parents:
-                inbound.setdefault(t, []).append(str(m.path.relative_to(root)))
+                inbound.setdefault(t, []).append(m.path.relative_to(root).as_posix())
 
     others = [
         (f"{s.silo}/{m.path.name}", s.silo, toks(str(m.meta.get("description") or "")))
         for s, m in mems
     ]
     others += [
-        (str(m.path.relative_to(root)), m.container, toks(str(m.meta.get("description") or "")))
+        (
+            m.path.relative_to(root).as_posix(),
+            m.container,
+            toks(str(m.meta.get("description") or "")),
+        )
         for m in store_mems
         if root in m.path.parents
     ]

@@ -53,6 +53,16 @@ It does not edit `MACHINE.md` (it warns when it has just copied the template), a
 not do steps 4 and 5. Finish with `mem audit`. The manual steps stay documented below;
 they are what `mem install` does, or what the plugin provides.
 
+**On Windows** Claude Code runs hooks through Git Bash, so the shim works as it is; uv
+puts the venv's entry point at `Scripts/mem.exe`, and the shim looks there too. A silo's
+link to its territory is a directory junction wherever a symlink needs rights the user
+lacks (admin or Developer Mode); the harness reads through it the same way. Silo names
+for a drive (`C--Users-...`) and for WSL shares (`--wsl-localhost-<distro>-...`) resolve
+to their directories; one on any other network share does not, since each failed lookup
+of a server takes seconds. The post-tool hook reads PowerShell commands as it reads Bash
+ones. Checked on Windows 11 (2026-12-03): the full test suite, and `mem install` with all
+three hook checks.
+
 ## The plugin
 
 The repo is both the plugin and its own marketplace (`.claude-plugin/plugin.json` and

@@ -253,3 +253,31 @@ def test_a_write_into_a_hand_written_territory_leaves_its_index_alone(fx: Fixtur
     mem.write_text("---\nname: kit-new\ndescription: New.\n---\n\nBody.\n")
     assert post(fx, "Write", mem)[0] == 0
     assert idx.read_text() == before
+
+
+def test_windows_path_forms_in_a_shell_command():
+    from claude_hybrid_memory.hooks.post_tool import _absolute
+
+    # Git Bash's /c/... is the drive; other /... are MSYS-internal and not a store path
+    assert _absolute("/c/Users/a/.claude/memory/x.md", nt=True) == "C:/Users/a/.claude/memory/x.md"
+    assert _absolute(r"C:\Users\a\x.md", nt=True) == r"C:\Users\a\x.md"
+    assert _absolute("C:/Users/a/x.md", nt=True) == "C:/Users/a/x.md"
+    assert _absolute(r"\\wsl.localhost\u\x.md", nt=True) == r"\\wsl.localhost\u\x.md"
+    assert _absolute("/tmp/x.md", nt=True) is None
+    assert _absolute("notes/x.md", nt=True) is None
+    # POSIX is unchanged
+    assert _absolute("/c/x.md", nt=False) == "/c/x.md"
+    assert _absolute("C:/x.md", nt=False) is None
+
+
+def test_the_prefilter_matches_a_json_escaped_windows_store_path():
+    from pathlib import PureWindowsPath
+
+    from claude_hybrid_memory.hooks.post_tool import _forms
+
+    store = PureWindowsPath("C:/Users/a/.claude/memory")
+    raw = json.dumps({"tool_input": {"file_path": str(store / "standing" / "x.md")}})
+    assert str(store) not in raw  # the reason _forms exists: JSON doubles the backslashes
+    assert any(f in raw for f in _forms(store))
+    raw = json.dumps({"tool_input": {"command": "cat C:/Users/a/.claude/memory/x.md"}})
+    assert any(f in raw for f in _forms(store))

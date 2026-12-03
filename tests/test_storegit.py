@@ -22,6 +22,7 @@ def init(root) -> None:
     git(root, "init", "-q")
     git(root, "config", "user.email", "fixture@example.invalid")
     git(root, "config", "user.name", "Fixture")
+    git(root, "config", "core.longpaths", "true")  # Windows: pytest tmp paths run long
     (root / ".gitignore").write_text(".cache/\nALWAYS.md\n", encoding="utf-8")
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "Baseline")
@@ -345,7 +346,7 @@ def test_move_out_refuses_while_worktree_leftovers_remain(fx: Fixture, tmp_path:
     subprocess.run(["git", "-C", str(tmp_path / "wt"), "commit", "-qam", "agent"], check=True)
     r = storegit.move_out(fx.store)
     assert r.status == "failed" and (fx.store / ".git").is_dir()
-    assert f"worktree {tmp_path / 'wt'}" in r.detail
+    assert f"worktree {(tmp_path / 'wt').as_posix()}" in r.detail
     assert "branch worktree-agent-a1 (NOT merged" in r.detail
     assert "branch worktree-agent-merged (merged" in r.detail
 

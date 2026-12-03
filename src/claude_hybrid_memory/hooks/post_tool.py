@@ -1,4 +1,4 @@
-"""PostToolUse hook (`mem hook post-tool`, matcher Read|Write|Edit|Bash): usage events.
+"""PostToolUse hook (`mem hook post-tool`, matcher Read|Write|Edit|Bash|PowerShell): usage events.
 
 This fires on every Read, Write, Edit and Bash call in every session, store or not, because
 matchers select tools, not paths. So the hot path is the rejection: stdin is checked for the
@@ -18,7 +18,9 @@ with `rg` beside a heredoc to the scratchpad count as written (retro 2026-12-02)
 heuristic: a file another session wrote inside the window can read as this one's write, and
 a backgrounded command's later writes are missed. Writes are also counted exactly from the
 store's git history (`mem events stats`). A command that runs
-`mem` is skipped, since `mem` logs its own reads and writes.
+`mem` is skipped, since `mem` logs its own reads and writes. On Windows the PowerShell tool is
+read the same way, and a path may be written `/c/...` (Git Bash), `C:\\...`, `C:/...`, or
+start at `$env:USERPROFILE`.
 
 For a memory file it appends a `read` or `write` event. A write also refreshes the cache
 and may hand the session one advisory note: for a file NEW to the cache, the existing
@@ -51,6 +53,7 @@ from pathlib import Path
 STORE = Path(os.environ.get("CLAUDE_MEMORY_STORE", Path.home() / ".claude" / "memory"))
 PROJECTS = Path(os.environ.get("CLAUDE_PROJECTS_DIR", Path.home() / ".claude" / "projects"))
 TOOLS = {"Read": "read", "Write": "write", "Edit": "write"}
+SHELLS = ("Bash", "PowerShell")
 SKIP = {"events", ".cache", ".git"}
 MAX_BASH_EVENTS = 40  # a sweep over a whole territory is one call, not a flood
 # The hook fires when the command ends, and a foreground command runs at most 10 minutes, so
@@ -83,7 +86,7 @@ def main(t0: float | None = None) -> int:
     import json
 
     data = json.loads(raw)
-    if data.get("tool_name") == "Bash":
+    if data.get("tool_name") in SHELLS:
         return _bash(data, t0)
     event = TOOLS.get(data.get("tool_name", ""))
     path = (data.get("tool_input") or {}).get("file_path") or ""
@@ -102,13 +105,13 @@ def main(t0: float | None = None) -> int:
     hint = ""
     if event == "write":
         _flatten(real)
-        hint = _after_write(store, str(rel), data.get("session_id", ""))
+        hint = _after_write(store, rel.as_posix(), data.get("session_id", ""))
         _rerender(store, rel)
     events.append(
         store,
         {
             "event": event,
-            "path": str(rel),
+            "path": rel.as_posix(),
             "tool": data["tool_name"],
             "session": data.get("session_id", ""),
             "cwd": data.get("cwd", ""),
@@ -136,7 +139,7 @@ def _bash(data: dict, t0: float) -> int:
             {
                 "event": event,
                 "path": rel,
-                "tool": "Bash",
+                "tool": data["tool_name"],
                 "session": data.get("session_id", ""),
                 "cwd": data.get("cwd", ""),
                 "ms": round((time.perf_counter() - t0) * 1000, 1),
@@ -145,22 +148,41 @@ def _bash(data: dict, t0: float) -> int:
     return 0
 
 
+def _absolute(t: str, nt: bool = os.name == "nt") -> str | None:
+    """`t` as an absolute path this OS can open, or None when it is not one. On Windows,
+    Git Bash's `/c/...` becomes `C:/...`; any other `/...` is MSYS-internal and skipped."""
+    import re
+
+    if not nt:
+        return t if t.startswith("/") else None
+    m = re.match(r"/([A-Za-z])(?=/|$)", t)
+    if m:
+        t = f"{m.group(1).upper()}:{t[2:] or '/'}"
+    return t if re.match(r"[A-Za-z]:[\\/]|\\\\", t) else None
+
+
 def bash_events(cmd: str, cwd: str, store: Path) -> list[tuple[str, str]]:
     """(event, store-relative path) for each store path `cmd` names, deduplicated."""
     import re
 
-    if re.match(r"\s*(?:\S*/)?mem\s", cmd):
+    if re.match(r"\s*(?:&\s*)?(?:\S*[/\\])?mem(?:\.exe)?\s", cmd):
         return []
-    home = str(Path.home())
+    home = str(Path.home()).replace("\\", "\\\\")  # a re.sub replacement
     files, dirs = [], []
     rel_md = []
     for tok in re.findall(r"""[^\s'"`;|&()<>=,]+""", cmd):
         if any(c in tok for c in "*?["):
             continue
-        t = re.sub(r"^(?:~|\$HOME|\$\{HOME\})(?=/)", home, tok)
-        if not t.startswith("/"):
-            if t.endswith(".md"):
-                rel_md.append(t)
+        t = re.sub(
+            r"^(?:~|\$HOME|\$\{HOME\}|\$env:(?:USERPROFILE|HOME)|%USERPROFILE%)(?=[/\\])",
+            home,
+            tok,
+            flags=re.I,
+        )
+        t = _absolute(t)
+        if t is None:
+            if tok.endswith(".md"):
+                rel_md.append(tok)
             continue
         real = Path(os.path.realpath(t))
         if real != store and store not in real.parents:
@@ -179,10 +201,12 @@ def bash_events(cmd: str, cwd: str, store: Path) -> list[tuple[str, str]]:
             if f.is_file() and store in f.parents:
                 files.append(f)
                 break
-    quiet = re.sub(r"\d?>&?\s*/dev/null|\d?>&\d", "", cmd)
+    quiet = re.sub(r"\d?>&?\s*(?:/dev/null|\$null\b)|\d?>&\d", "", cmd, flags=re.I)
     writes = re.search(
         r"\bsed\s+(?:-\w+\s+)*-i|>|\bwrite_text\b|\bwrite_bytes\b|\btee\b|"
-        r"\bmv\b|\brm\b|\bcp\b|\btouch\b|open\([^)]*['\"][wa]",
+        r"\bmv\b|\brm\b|\bcp\b|\btouch\b|open\([^)]*['\"][wa]|"
+        r"(?i:\b(?:Set-Content|Add-Content|Out-File|Move-Item|Remove-Item|Copy-Item|"
+        r"New-Item|Rename-Item)\b)",
         quiet,
     )
     out: dict[str, str] = {}
@@ -190,12 +214,12 @@ def bash_events(cmd: str, cwd: str, store: Path) -> list[tuple[str, str]]:
     for f in files:
         rel = f.relative_to(store)
         if rel.parts and rel.parts[0] not in SKIP:
-            out.setdefault(str(rel), "write" if writes and _changed(f, now) else "read")
+            out.setdefault(rel.as_posix(), "write" if writes and _changed(f, now) else "read")
     if not out and re.search(r"\b(?:rg|grep|find|ls|bfs)\b", cmd):
         for d in dirs:
             rel = d.relative_to(store)
             if not rel.parts or rel.parts[0] not in SKIP:
-                out.setdefault(str(rel), "search")
+                out.setdefault(rel.as_posix(), "search")
     return [(e, p) for p, e in out.items()]
 
 

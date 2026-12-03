@@ -57,7 +57,7 @@ def protected_lines(rel: Path, lines: list[str]) -> set[int]:
 def _container(rel: Path) -> str | None:
     """The container a bare `[[slug]]` in this file resolves beside."""
     if rel.parts[0] == "territories":
-        return str(rel.parent.relative_to("territories"))
+        return rel.parent.relative_to("territories").as_posix()
     if rel.parts[0] == "standing":
         return "standing"
     return None
@@ -82,7 +82,7 @@ def _scan(
     those links renamed to `target` (unchanged when `target` is None)."""
     found = []
     for p, rel in live_files(root):
-        if str(rel) in skip:
+        if rel.as_posix() in skip:
             continue
         text = p.read_text(encoding="utf-8", errors="replace")
         if "[[" not in text:
@@ -106,7 +106,7 @@ def _scan(
 
             after = WIKILINK_RE.sub(swap, line)
             if hit:
-                changes.append(Change(str(rel), i + 1, line, after, i in guard))
+                changes.append(Change(rel.as_posix(), i + 1, line, after, i in guard))
                 if i not in guard:
                     lines[i] = after
         if changes:

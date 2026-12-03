@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from conftest import Fixture, mem_cmd, run
 
-from claude_hybrid_memory import storegit
+from claude_hybrid_memory import links, storegit
 from claude_hybrid_memory.migrate import apply, inventory, summarize
 
 FAKE = r"""
@@ -111,8 +111,8 @@ def silos(fx: Fixture) -> Fixture:
     )
     # a migrated silo: its dir is a symlink, so it is never pending
     (fx.projects / "-Users-nobody-done").mkdir()
-    (fx.projects / "-Users-nobody-done" / "memory").symlink_to(
-        fx.store / "territories" / "home" / "lab"
+    links.link_dir(
+        fx.projects / "-Users-nobody-done" / "memory", fx.store / "territories" / "home" / "lab"
     )
     return fx
 
@@ -149,13 +149,19 @@ def test_live_claims_one_per_kind_and_line():
     assert [h["kind"] for h in hits] == ["sha", "pr-or-issue"]
 
 
+# Windows runs no shebang script, so there the runner is a .cmd that starts it with Python.
+FAKE_RUNNER = "fake-claude.cmd" if sys.platform == "win32" else "fake-claude"
+
+
 @pytest.fixture
 def fake(tmp_path: Path, monkeypatch) -> Path:
     bin_ = tmp_path / "fake-claude"
     bin_.write_text(f"#!{sys.executable}\n" + FAKE)
     bin_.chmod(0o755)
+    if sys.platform == "win32":
+        (tmp_path / FAKE_RUNNER).write_text(f'@"{sys.executable}" "%~dp0fake-claude" %*\n')
     log = tmp_path / "fake.log"
-    monkeypatch.setenv(summarize.RUNNER_ENV, str(bin_))
+    monkeypatch.setenv(summarize.RUNNER_ENV, str(tmp_path / FAKE_RUNNER))
     monkeypatch.setenv("FAKE_LOG", str(log))
     monkeypatch.setenv("FAKE_STATE", str(tmp_path))
     return log
@@ -236,7 +242,7 @@ def test_validate():
 def test_cli(silos: Fixture, fake: Path, tmp_path: Path):
     env = {
         **silos.env(),
-        summarize.RUNNER_ENV: str(tmp_path / "fake-claude"),
+        summarize.RUNNER_ENV: str(tmp_path / FAKE_RUNNER),
         "FAKE_LOG": str(fake),
         "FAKE_STATE": str(tmp_path),
     }
@@ -327,7 +333,7 @@ def test_map_cli_keeps_edits_and_enforces_approval(silos: Fixture, fake: Path, t
 
     env = {
         **silos.env(),
-        summarize.RUNNER_ENV: str(tmp_path / "fake-claude"),
+        summarize.RUNNER_ENV: str(tmp_path / FAKE_RUNNER),
         "FAKE_LOG": str(fake),
         "FAKE_STATE": str(tmp_path),
     }
@@ -406,7 +412,7 @@ def landed(silos: Fixture, fake: Path):
 def apply_cli(fx: Fixture, fake: Path, *extra: str) -> tuple[int, str, str]:
     env = {
         **fx.env(),
-        summarize.RUNNER_ENV: str(fake.parent / "fake-claude"),
+        summarize.RUNNER_ENV: str(fake.parent / FAKE_RUNNER),
         "FAKE_LOG": str(fake),
         "FAKE_STATE": str(fake.parent),
     }
@@ -447,7 +453,7 @@ def test_apply_lands_each_silo_in_two_commits(landed: Fixture, fake: Path):
     assert s[0] == f"migrate: apply the plan's decisions for {BETA}"
     # the silo now routes to the territory; its files are kept beside it
     silo = fx.projects / ALPHA / "memory"
-    assert silo.is_symlink() and silo.resolve() == alpha.resolve()
+    assert links.is_link(silo) and silo.resolve() == alpha.resolve()
     assert (fx.projects / ALPHA / "memory.premigration" / "deploy-notes.md").is_file()
     rc, out, _ = apply_cli(fx, fake, "apply")  # nothing left to land
     assert rc == 0 and "0 silo(s) landed" in out
@@ -460,7 +466,7 @@ def test_undo_puts_a_silo_back(landed: Fixture, fake: Path):
     assert rc == 0, err
     assert not (fx.store / "territories/home/lab/lab-user-profile.md").exists()
     silo = fx.projects / BETA / "memory"
-    assert silo.is_dir() and not silo.is_symlink()
+    assert silo.is_dir() and not links.is_link(silo)
     assert not (fx.projects / BETA / "memory.premigration").exists()
     assert subjects(fx.store)[0].startswith('Revert "migrate: land ' + BETA)
     # a silo sharing a territory with a later one conflicts; nothing is changed
