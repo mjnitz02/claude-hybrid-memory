@@ -58,9 +58,19 @@ MAX_BASH_EVENTS = 40  # a sweep over a whole territory is one call, not a flood
 WRITE_WINDOW_S = 660
 
 
+def _forms(p: Path) -> tuple[str, ...]:
+    """How a path can appear in the raw JSON: as is, JSON-escaped (Windows backslashes are
+    doubled there), or with forward slashes."""
+    s = str(p)
+    return (s, s.replace("\\", "\\\\"), p.as_posix())
+
+
 def _maybe_memory(raw: str) -> bool:
     return (
-        str(STORE) in raw or ".claude/memory" in raw or (str(PROJECTS) in raw and "/memory" in raw)
+        any(f in raw for f in _forms(STORE))
+        or ".claude/memory" in raw
+        or ".claude\\\\memory" in raw
+        or (any(f in raw for f in _forms(PROJECTS)) and ("/memory" in raw or "\\\\memory" in raw))
     )
 
 

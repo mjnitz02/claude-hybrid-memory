@@ -407,11 +407,21 @@ def ensure_rules(claude_md: Path, root: Path, dry: bool) -> list[Finding]:
 CHECK_SESSION = "mem-install-check"
 
 
+def _hook_argv(mem: str, name: str) -> list[str]:
+    """Windows cannot exec bin/mem (a `#!/bin/sh` script) directly; Claude Code runs hooks
+    there through Git Bash, so the check does the same. Forward slashes, because the shim
+    finds its root by splitting $0 on `/`."""
+    if os.name != "nt":
+        return [mem, "hook", name]
+    bash = os.environ.get("CLAUDE_CODE_GIT_BASH_PATH") or shutil.which("bash") or "bash"
+    return [bash, Path(mem).as_posix(), "hook", name]
+
+
 def _hook(mem: str, name: str, payload: dict, env: dict) -> tuple[int, str, float]:
     t0 = time.perf_counter()
     try:
         p = subprocess.run(
-            [mem, "hook", name],
+            _hook_argv(mem, name),
             input=json.dumps(payload),
             capture_output=True,
             text=True,
