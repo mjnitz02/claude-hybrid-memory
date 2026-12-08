@@ -74,7 +74,7 @@ def test_a_superseded_file_is_not_at_fault_but_its_index_line_is(fx: Fixture):
 def test_freshness(fx: Fixture):
     mems, _ = scanned(fx)
     f = audit.check_freshness(mems, TODAY)
-    assert "stale-live" in codes(f, "warn")
+    assert "stale-live" in codes(f, "info") and not codes(f, "warn")
     assert not codes(f) & {"verify-refused", "verify-due"}  # recipes are no longer run
 
 

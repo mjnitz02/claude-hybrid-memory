@@ -177,6 +177,18 @@ def test_with_the_plugin_the_old_wiring_is_removed(home: Path):
     assert not (home / ".claude" / "skills" / "memory-setup").exists()
 
 
+def test_a_link_to_a_retired_skill_is_removed(home: Path):
+    # the repo no longer has the directory, so the link dangles and has no SKILL.md to match
+    plugin(home)
+    link = home / ".claude" / "skills" / install.RETIRED_SKILLS[0]
+    link.parent.mkdir(parents=True)
+    link.symlink_to(REPO / "skills" / install.RETIRED_SKILLS[0])
+    assert not (REPO / "skills" / install.RETIRED_SKILLS[0]).exists()
+    f = do(home)
+    assert any(x.code == "install-legacy-skill" and "retired" in x.message for x in f)
+    assert not link.is_symlink()
+
+
 def test_unreadable_settings_are_left_alone(home: Path):
     plugin(home)
     path = home / ".claude" / "settings.json"

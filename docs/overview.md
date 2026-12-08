@@ -75,5 +75,5 @@ ignore the category.
 ## Status
 
 Built in phases, each with an exit check recorded in [`direction.md`](direction.md). The
-cache, hooks, version chains, rendered indexes and fast adoption are built. The refine
-queue (`/memory-refine`) is next.
+cache, hooks, version chains, rendered indexes and fast adoption are built, including the
+refine queue, which `/memory-retro` works.

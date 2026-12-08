@@ -44,6 +44,9 @@ MEM = REPO / "bin" / "mem"
 
 DIRS = ("standing", "territories", "archive")
 TEMPLATES = ("MACHINE.md", "GATES.md", "ROUTER.md", "RETRO.md")
+# Skills the repo no longer ships. A pre-plugin link to one points at a directory that is
+# gone, so the SKILL.md test below cannot recognise it; its name and target shape do.
+RETIRED_SKILLS = ("memory-refine",)  # folded into memory-retro, 2026-12-08
 
 # event -> (matcher, hook name): what hooks/hooks.json declares (tests/test_plugin.py holds
 # the two together), and what the pre-plugin settings.json entries ran.
@@ -319,10 +322,13 @@ def ensure_plugin(
     out = [Finding(INFO, "install-ok", str(claude), f"plugin present ({source})")]
     names = {p.parent.name for p in (repo / "skills").glob("*/SKILL.md")}
     skills = claude / "skills"
-    for name in sorted(names):
+    for name in sorted(names | set(RETIRED_SKILLS)):
         link = skills / name
         target = Path(os.path.realpath(link))
-        if link.is_symlink() and target.parent.name == "skills" and (target / "SKILL.md").exists():
+        ours = (target / "SKILL.md").exists() or (
+            name in RETIRED_SKILLS and target.name == name and not target.exists()
+        )
+        if link.is_symlink() and target.parent.name == "skills" and ours:
             if not dry:
                 link.unlink()
             out.append(
@@ -331,7 +337,12 @@ def ensure_plugin(
                     "install-legacy-skill",
                     str(link),
                     f"{'would remove' if dry else 'removed'} pre-plugin link -> "
-                    f"{target}; the plugin ships this skill",
+                    f"{target}; "
+                    + (
+                        "the skill was retired"
+                        if name in RETIRED_SKILLS
+                        else "the plugin ships this skill"
+                    ),
                 )
             )
     path = claude / "settings.json"

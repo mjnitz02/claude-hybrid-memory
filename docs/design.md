@@ -342,7 +342,7 @@ the change: `task install` loads a checkout as the plugin through `~/.claude/ski
 |---|---|
 | `/memory-setup` | stand up the store on a machine that does not have one |
 | `/memory-migrate` | move one silo or cluster into a territory, incrementally and safely |
-| `/memory-retro` | run the tool, then do the judgment pass and act on it |
+| `/memory-retro` | run the tool, work the refine queue, then do the judgment pass and act on it |
 
 ## Migration safety
 

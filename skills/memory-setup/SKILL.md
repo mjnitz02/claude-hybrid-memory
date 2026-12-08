@@ -1,6 +1,6 @@
 ---
 name: memory-setup
-description: Stand up, repair or health-check the machine-local Claude memory store (~/.claude/memory) - the store's directories and history, the rules file that imports the always-loaded layer, and cleanup of pre-plugin hooks and skill links. Use when setting up a new machine, when the SessionStart hook says memory is not set up, the store has no history, the layer is not in context, or the store's `.git` is still inside it; when the store's scaffolding is broken or missing; or when the user asks whether memory is healthy, for a memory health check, or for a doctor. Not for whether memories are still true (memory-retro) or for the refine queue (memory-refine).
+description: Stand up, repair or health-check the machine-local Claude memory store (~/.claude/memory) - the store's directories and history, the rules file that imports the always-loaded layer, and cleanup of pre-plugin hooks and skill links. Use when setting up a new machine, after the hybrid-memory plugin updates, when the SessionStart hook says memory is not set up, the store has no history, the layer is not in context, or the store's `.git` is still inside it; when the store's scaffolding is broken or missing; or when the user asks whether memory is healthy, for a memory health check, or for a doctor. Not for whether memories are still true or for the refine queue (both memory-retro).
 ---
 
 # memory-setup

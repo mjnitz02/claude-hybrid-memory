@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import NamedTuple
 
-from claude_hybrid_memory.findings import INFO, WARN, Finding
+from claude_hybrid_memory.findings import INFO, Finding
 from claude_hybrid_memory.spec import STALE_AFTER, STATUS_VOLATILITY
 from claude_hybrid_memory.store import Memory, parse_date
 
@@ -69,11 +69,13 @@ def check_freshness(
         if due is None:
             continue
         if due.volatility == "live":
-            # Not a work item (nothing queues it): a count the retrospective reports. The
-            # check happens when a session is about to act on the claim (verify-on-use).
+            # Not a work item (nothing queues it): a count the retrospective reports, so
+            # INFO. As a WARN it was declined as "counts, not work" by five retros running
+            # (2026-11-04 to 12-08). The check happens when a session is about to act on the
+            # claim (verify-on-use); `mem find` and `mem show` flag it there.
             out.append(
                 Finding(
-                    WARN,
+                    INFO,
                     "stale-live",
                     str(m.path),
                     f"live, {age_phrase(due.age)} (window {due.limit}d): check its "
