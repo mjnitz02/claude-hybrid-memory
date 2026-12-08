@@ -96,8 +96,7 @@ These are the things you run yourself.
 
 | | |
 |---|---|
-| `/hybrid-memory:memory-refine` | work through the list of memories worth improving, one at a time |
-| `/hybrid-memory:memory-retro` | monthly check that memories are still true and still findable; the session tells you when it's due |
+| `/hybrid-memory:memory-retro` | monthly cleanup: checks that memories are still true and still findable, and fixes what it finds (descriptions, splits, field values); also run it once after a migration. The session tells you when it's due |
 | `/hybrid-memory:memory-restructure` | merge, split or dissolve territories |
 | `/hybrid-memory:memory-migrate` | move one territory over by hand instead of in bulk |
 | `/hybrid-memory:memory-setup` | stand up or repair the store from inside a session |

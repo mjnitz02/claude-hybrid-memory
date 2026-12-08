@@ -128,8 +128,8 @@ blocks) is split into one state memory plus records **when it is next touched**,
 a bulk pass; the PostToolUse hook says so once per session when such a file is edited.
 
 **Some files are big and fine.** Splitting saves tokens only when the parts are read apart;
-cutting one continuous argument in half costs more than it saves. When the user says a split
-candidate stays whole, `mem no-split <slug> -m "<their reason>"` writes
+cutting one continuous argument in half costs more than it saves. When a split candidate
+stays whole, `mem no-split <slug> -m "<reason>"` writes
 `splittable: "no until N KB: <reason>"`, with N the next 10 KB step above the file's size.
 The audit counts it on one INFO line until the file grows past N KB, then asks once more,
 quoting the reason. Re-running the command raises the ceiling. The decline lives on the file,

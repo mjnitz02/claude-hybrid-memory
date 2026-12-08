@@ -25,18 +25,18 @@ Read the restructuring section of `docs/format-spec.md` (`mem mv-territory`, `me
 Note any existing errors. The commands report only errors they introduce, so you need the
 baseline to tell the two apart.
 
-**Show the user the plan before any `--write`.** A reshape changes what every linked repo loads
-at session start. Bring: which memories move where, which silos get relinked, and what
+**Lay out the plan before any `--write`.** A reshape changes what every linked repo loads
+at session start. State which memories move where, which silos get relinked, and what
 happens to each index head. Every command without `--write` is a dry run, so paste its
-output as part of the plan.
+output as part of the plan. When the user asked for this reshape, or approved it as a line of
+a retro plan, that is the go-ahead: show the plan and carry on without asking again.
 
 ## Rules for every recipe
 
-- **Write to the store with a script** (python/perl/sed on `~/.claude/memory/...`), not
-  Edit or Write: the harness rewrites frontmatter on memory paths. That includes indexes.
 - **One command at a time, dry run first.** Each `--write` makes its own checkpoint commit,
   so each step can be reverted on its own.
-- **Archiving needs the user's reason**, in their words, for `--why`. Do not write one for them.
+- **Archiving needs a reason** for `--why`: the user's words if they gave one, otherwise
+  yours, stating why nothing in it will be missed.
 - **A territory's head is prose.** Its intro, its GATES section and `EXPORTS.md` never move
   on their own. Merge them by hand, and say what you dropped and why.
 - **Undo** is `mem revert <checkpoint>` for the step, then `mem link`
@@ -57,8 +57,8 @@ B disappears. Its memories, members and repos all become A's.
 
 3. **Retire B's index:**
 
-       mem archive B --why "<the user's reason>"
-       mem archive B --why "<the user's reason>" --write
+       mem archive B --why "<reason>"
+       mem archive B --why "<reason>" --write
 
    This removes B's router entry, drops B from other territories' `consumes:`, and unlinks
    B's silos. The output lists each one.
@@ -76,8 +76,10 @@ C is new. Some of A's memories, and the repos they belong to, go there.
 1. **Create C.** Write `territories/C/MEMORY.md` with the four frontmatter fields
    (`territory`, `consumes`, `consumed_by`, `members`), a one-paragraph intro and an empty
    `## MEMORIES` section. Copy the shape of an existing index. Add C's ROUTER.md entry under
-   its area, with a `PULL WHEN`. Then set `consumes:`/`consumed_by:` between A and C, both
-   sides, if one depends on the other.
+   its area, with a `PULL WHEN`. Set `consumes: A` on C (and `consumed_by: C` on A) only
+   if C must obey A's cluster contracts: it obliges C's index to inline every one of A's
+   exports, and an export that means nothing to C is an `export-not-inlined` error. When C
+   merely uses something A makes, link to it with a wikilink in C's head instead.
 2. **Move the memories:**
 
        mem mv <slugs> C
@@ -87,10 +89,15 @@ C is new. Some of A's memories, and the repos they belong to, go there.
    text to C's head by hand.
 3. **Move the members.** Each repo that belongs to C leaves A's `members:` and joins C's.
    Its silo still points at A, and `mem link` will not repoint a live link on its own.
-   Remove the symlink, then link:
+   When the checkout exists, remove the symlink, then link:
 
        rm ~/.claude/projects/<silo>/memory                 # a symlink: no -r, no trailing slash
        mem link --territory C --dir <that repo's checkout> --write
+
+   A silo whose directory is gone (a renamed or deleted checkout: `mem link` refuses it as
+   `link-no-directory`) is repointed in place, with no removal first:
+
+       ln -sfn ~/.claude/memory/territories/C ~/.claude/projects/<silo>/memory
 
 4. **Narrow A's router line** so it stops claiming what C now owns.
 
@@ -98,15 +105,15 @@ C is new. Some of A's memories, and the repos they belong to, go there.
 
 A disappears and nothing replaces it. Each memory goes to an existing territory or retires.
 
-1. **Decide every memory's fate** and show the user a table: slug, destination or "archive",
-   and one line of why. Do this before running anything.
+1. **Decide every memory's fate** and put it in the plan as a table: slug, destination or
+   "archive", and one line of why. Do this before running anything.
 2. **Move the keepers**, one `mem mv` per destination, dry run then `--write`. Move GATES
    text along with any gate memory.
 3. **Archive the rest with the territory.** Whatever is still in A goes in one call, index
    included:
 
-       mem archive A --why "<the user's reason>"
-       mem archive A --why "<the user's reason>" --write
+       mem archive A --why "<reason>"
+       mem archive A --why "<reason>" --write
 
    Do not archive the leftover memories on their own first. That claims the default
    `archive/<area>-<name>/` group, and the territory archive then refuses to reuse it.

@@ -25,7 +25,7 @@ feedback against manufactured insight.
 | `router-ghost`, `router-unlisted` | a router that disagrees with its directory |
 | `override-target-missing`, `supersede-self`, `supersede-cycle`, `supersede-ambiguous` | a contradiction sitting quietly |
 | `superseded-still-indexed` | a hand-written index still routing to the old word |
-| `stale`, `stale-live` | memories past their window: counted, not worked (see *Verify-on-use* below). Never a `tier: record` |
+| `stale`, `stale-live` | memories past their window: INFO counts, not work (see *Verify-on-use* below). Never a `tier: record` |
 | `obsolete-field` | a retired `verify:`/`expect:`/`unrunnable:` field; `mem fix --write` strips it |
 | `budget-high`, `standing-cap` | an always-loaded layer near the hook's truncation limit, or past its file-count cap |
 | `silo-workdir-gone` | memory for a directory that no longer exists |
@@ -94,6 +94,21 @@ any detector over transcripts.
 Transcript analysis stays available as a labeled experiment. It makes no headline claims,
 and a finding from it is `confidence: inferred` until confirmed.
 
+## Who decides, and the shape of a run
+
+The store is Claude's working memory, so Claude is the one who can tell what would make it
+better. The maintainer's direction, 2026-12-08: if one session thought a split, a rewrite or
+a fix was worth considering, the next session will too, so it should just be done. A retro
+therefore surveys everything (audit, refine queue, judgment pass) into one plan, asks the
+maintainer a single question (may it spend the time and tokens to fix this now?), and then
+does all of it. Earlier it raised items one by one and a separate `/memory-refine` worked
+them, which took three runs to close one loop.
+
+Two things still go to the maintainer, in that same single prompt: an edit to a gate or
+standing rule in an auto-loaded file, which auto mode refuses unless the maintainer names the
+file, and a fact only the maintainer knows. Nothing is deleted outright; retiring a memory is
+`mem archive`, which keeps it in `archive/` and in history.
+
 ## RETRO.md
 
 The retrospective logs its own decisions, or it re-litigates them every month and stops
@@ -125,7 +140,7 @@ holds rather than guessing.
 
 Not zero findings. A store with zero findings is either brand new or not being used.
 
-A good run means: every error resolved or explicitly declined, at least one description rewritten to carry a conclusion, and an honest answer
+A good run means: the approved plan worked to the end, every error resolved or explicitly declined, at least one description rewritten to carry a conclusion, and an honest answer
 to *"what did I re-derive?"* (the skill numbers it; do not cite a number here, because the
 list has grown once already and a stale cross-reference is the exact failure this store is
 about). If a run produces nothing under **Acted**, either the store is genuinely

@@ -25,7 +25,7 @@ does it most cheaply:
 | 3. Map | the main session, with the maintainer | only the stage 1 and 2 output | `plan.yaml`: every silo and file to a territory. **The one checkpoint.** |
 | 4. Land | `mem migrate apply` (code) | the plan | files moved as they are, dated with the day each was last written, silos linked, indexes rendered, one store commit per silo |
 | 4b. Volatility | a **Sonnet** classifier, one fresh process per landed memory (`mem migrate volatility`) | one memory plus its directive | `volatility:` on every memory with no `status:` to imply one; the maintainer spot-checks a sample, then `--write` lands it in one commit |
-| 5. Refine | `mem audit` and the summaries, as a queue; `/memory-refine` works it | one queue item at a time | better descriptions, splits, compactions, relocations |
+| 5. Refine | `mem audit` and the summaries, as a queue; `/memory-retro` works it | one queue item at a time | better descriptions, splits, compactions, relocations |
 
 Stages 1 to 4 get everything into the store fast and roughly right. Stage 5 makes it good,
 in small pieces, for as long as that takes. The store's git history sits between the two:
@@ -287,7 +287,12 @@ so what lands is exactly what was shown. `apply` names it as the next step. Firs
 ## 8. Stage 5: refine
 
     mem refine queue [--territory T]   # build or refresh the queue
-    /memory-refine [N]                 # work N items, default 10
+    /memory-retro [N]                  # work N items, default 20, inside the retrospective
+
+*2026-12-08: `/memory-refine` was folded into `/memory-retro`.* Running them apart took three
+runs to close one loop (retro lists work, refine does it, retro again to see it landed), so
+the retrospective now works the queue itself. The text below keeps the original name where it
+records what was built.
 
 The queue is the union of:
 
@@ -300,7 +305,7 @@ The queue is the union of:
   2026-11-03** (§3, rule 2). The queue holds judgment calls only; nothing in it asks for a
   memory to be verified.
 
-Each item is small and self-contained, so `/memory-refine` works one at a time. Where an item
+Each item is small and self-contained, so `/memory-retro` works one at a time. Where an item
 needs a file re-read, it hands that file to a focused Sonnet subagent with a directive
 for that item type (judge this description against this body; propose a split; draft a
 `verify:` recipe from this identifier), and sees only the answer. The main session decides
@@ -308,7 +313,7 @@ and writes. Replacing a memory goes through `mem supersede`, as direction.md Pha
 
 The queue lives in `.cache/migrate/queue.json`, rebuilt from audit plus summaries, so
 finishing an item and re-running `queue` drops it by derivation and there is no state to
-drift. An item the maintainer declines is recorded in `RETRO.md` with the reason, and suppressed by
+drift. An item the retro declines is recorded in `RETRO.md` with the reason, and suppressed by
 its key.
 
 **As built (2026-10-23), and where it departs from the above:**
