@@ -329,6 +329,21 @@ Expect errors on anything not yet migrated. What matters at this stage:
 - `silo-migrated` lines for whatever was linked in step 5
 - `budget` inside the cap
 
+## Upgrading: the migration plan is TOML (2026-12-11)
+
+`mem` reads `<store>/migrate/plan.toml` and no longer has a YAML reader
+(`stdlib-runtime.md`). A store migrated before 2026-12-11 has a `migrate/plan.yaml`, which
+the retro queue and `mem mv` still read, so it converts once. Until it does, both stop with
+an error that names this command. From a checkout of this repo:
+
+    uv run scripts/plan-yaml-to-toml.py [STORE]    # STORE defaults to ~/.claude/memory
+
+It converts `plan.yaml`, and `plan.prev.yaml` if there is one, and writes nothing unless
+the TOML reads back equal and an approved plan stays approved. It leaves the `.yaml` files
+in place; delete them by hand once `mem refine queue` runs. A store with no
+`migrate/plan.yaml` (a clean install, or one never migrated) has nothing to do. The script
+brings its own `pyyaml` through its inline metadata, so the package never depends on it.
+
 ## Ordering note
 
 Steps 1 through 3, including 1b, are safe and reversible. Step 5 changes where a session reads memory

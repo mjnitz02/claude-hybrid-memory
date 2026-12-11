@@ -561,7 +561,7 @@ def _migrate(argv: list[str]) -> int:
     ap.add_argument(
         "--rebuild",
         action="store_true",
-        help="map: redraft the plan; the old one is kept as plan.prev.yaml",
+        help="map: redraft the plan; the old one is kept as plan.prev.toml",
     )
     ap.add_argument("--approve", action="store_true", help="map: approve the plan as it is")
     ap.add_argument("--territory", "-t", help="volatility: only this territory (or below it)")
@@ -769,7 +769,7 @@ def _map(a, inv: dict, have: dict, router: str) -> int:
     plan = P.load(a.root)
     if plan is None or a.rebuild:
         if plan is not None:
-            P.path(a.root).replace(P.path(a.root).with_name("plan.prev.yaml"))
+            P.path(a.root).replace(P.prev_path(a.root))
         plan = P.draft(a.root, inv, have, router)
         P.write(a.root, plan)
         print(f"drafted {P.path(a.root)}")

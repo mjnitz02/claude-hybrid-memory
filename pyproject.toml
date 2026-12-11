@@ -5,9 +5,9 @@ description = "A hybrid memory system for Claude Code: territories, routers, hoo
 license = "MIT"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = [
-    "pyyaml>=6.0.3",
-]
+# None, by design: mem runs on a plain Python 3.12+ (docs/stdlib-runtime.md), and
+# tests/test_import_discipline.py fails on any third-party import under src/.
+dependencies = []
 
 [project.scripts]
 mem = "claude_hybrid_memory.cli:main"
@@ -15,6 +15,9 @@ mem = "claude_hybrid_memory.cli:main"
 [dependency-groups]
 dev = [
     "pytest>=8",
+    # The reference the stdlib frontmatter reader is checked against (tests/yaml_oracle.py),
+    # never a runtime dependency. scripts/plan-yaml-to-toml.py declares its own copy.
+    "pyyaml>=6.0.3",
     "ruff>=0.17",
     # prek, not pre-commit: a single Rust binary that reads the same
     # .pre-commit-config.yaml, so no virtualenv/filelock/nodeenv chain in the lock.

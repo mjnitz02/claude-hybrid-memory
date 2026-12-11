@@ -283,6 +283,8 @@ event log and the cache schema are the interface, the language decision is per c
 reversible. TypeScript is the runner-up and the right answer if this ever becomes a Claude
 Code plugin distributed to other people, which is a non-goal today. (It became one on
 2026-11-03, §16 item 8, still in Python: the hook budget held through a shell shim.)
+Re-checked 2026-12-11: still Python. Shrinking the runtime to the stdlib, with `uv` for
+development only, is proposed in `stdlib-runtime.md`.
 
 ## 11. Database
 
@@ -341,6 +343,9 @@ Dependencies, each justified:
   parser skips silently and strict YAML would reject, block and all. So the swap is its own
   deliberate step after the port, with that file as a test case. Imported lazily, never on
   the hook path.
+  *2026-12-11: removed from the runtime.* A strict stdlib reader for the subset the
+  store writes replaced it, checked against pyyaml (now a dev dependency) on every real
+  block; the migration plan moved to TOML. See `stdlib-runtime.md`.
 - **`pytest`** (dev).
 - Nothing else. No embedding model, no search library, no ORM.
 

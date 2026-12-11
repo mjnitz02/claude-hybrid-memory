@@ -359,7 +359,7 @@ def test_map_cli_keeps_edits_and_enforces_approval(silos: Fixture, fake: Path, t
     rc, out, _ = run(mem_cmd("migrate", "map", *base), env)
     assert "edited since it was approved" in out
     rc, out, _ = run(mem_cmd("migrate", "map", "--rebuild", *base), env)
-    assert "drafted" in out and f.with_name("plan.prev.yaml").is_file()
+    assert "drafted" in out and f.with_name("plan.prev.toml").is_file()
 
 
 def git_init(root: Path) -> None:
@@ -702,3 +702,83 @@ def test_refine_queue_territory_of_a_store_wide_finding():
     assert _territory(".") == ""
     assert _territory("territories/home/lab/x.md") == "home/lab"
     assert _territory("GATES.md") == "GATES.md"
+
+
+def _without_none(x):
+    if isinstance(x, dict):
+        return {k: _without_none(v) for k, v in x.items() if v is not None}
+    if isinstance(x, list):
+        return [_without_none(v) for v in x if v is not None]
+    return x
+
+
+def test_plan_toml_round_trip_keeps_decisions(silos: Fixture, fake: Path):
+    import tomllib
+
+    from claude_hybrid_memory.migrate import plan as P
+
+    plan, _ = plan_for(silos)
+    assert plan["approved"] is None  # a draft carries a None for TOML to drop
+    plan["silos"][0]["files"][0]["to"] = None  # and one inside a decision
+    for p in (plan, P.approve(plan)):
+        back = tomllib.loads(P.HEADER + "\n" + P.emit(p))
+        assert back == _without_none(p)
+        assert P.decisions(back) == P.decisions(p)
+        assert P.is_approved(back) == P.is_approved(p)
+    P.write(silos.store, P.approve(plan))
+    assert P.is_approved(P.load(silos.store) or {})
+
+
+def test_plan_toml_strings_survive_anything():
+    import tomllib
+
+    from claude_hybrid_memory.migrate import plan as P
+
+    nasty = 'quote " back \\ tab \t nl \n del \x7f nul \x00 bell \x07 é — 🚀 """ \'\'\''
+    plan = {"generated": nasty, "silos": [{"silo": nasty, "files": [], "signals": [nasty]}]}
+    assert tomllib.loads(P.emit(plan)) == plan
+
+
+def test_a_yaml_only_plan_fails_loudly_naming_the_converter(fx: Fixture):
+    from claude_hybrid_memory.migrate import plan as P
+
+    old = fx.store / "migrate" / "plan.yaml"
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_text("generated: '2026-10-23T11:21:08'\nsilos: []\n")
+    with pytest.raises(P.PlanNeedsConversion) as e:
+        P.load(fx.store)
+    assert "uv run scripts/plan-yaml-to-toml.py" in str(e.value.code)
+    rc, out, err = run(mem_cmd("refine", "queue", "--root", str(fx.store)), fx.env())
+    assert rc == 1 and "plan-yaml-to-toml" in err and "Traceback" not in err
+
+
+def test_converter_keeps_an_approved_plan_approved(silos: Fixture, fake: Path):
+    import subprocess
+
+    import yaml
+
+    from claude_hybrid_memory.migrate import plan as P
+
+    plan, _ = plan_for(silos)
+    approved = P.approve(plan)
+    mig = silos.store / "migrate"
+    mig.mkdir(parents=True, exist_ok=True)
+    # exactly what the YAML-era P.write produced
+    for name, p in (("plan.yaml", approved), ("plan.prev.yaml", plan)):
+        body = yaml.safe_dump(p, sort_keys=False, allow_unicode=True, width=100)
+        (mig / name).write_text(P.HEADER + "\n" + body)
+    script = Path(__file__).resolve().parents[1] / "scripts" / "plan-yaml-to-toml.py"
+    cmd = [sys.executable, str(script), str(silos.store)]
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    assert "approved, decisions() unchanged" in p.stdout
+    assert (mig / "plan.yaml").is_file() and (mig / "plan.prev.yaml").is_file()  # left alone
+    got = P.load(silos.store)
+    assert got is not None and P.is_approved(got) and got == _without_none(approved)
+    assert P.decisions(got) == approved["approved"]["decisions"]
+    p = subprocess.run(cmd, capture_output=True, text=True)  # a second run changes nothing
+    assert p.returncode == 0 and "already converted" in p.stdout
+    (mig / "plan.toml").write_text('generated = "edited by hand"\n')
+    p = subprocess.run(cmd, capture_output=True, text=True)  # never overwrites a different one
+    assert p.returncode == 1 and "differs" in p.stdout
+    assert (mig / "plan.toml").read_text() == 'generated = "edited by hand"\n'

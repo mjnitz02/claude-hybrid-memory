@@ -20,3 +20,4 @@ Start with the [main README](../README.md) for the quick start.
 | [format-spec.md](format-spec.md) | The definitive format. `mem` enforces it. |
 | [design.md](design.md) | The model, the load path, and the alternatives rejected along the way |
 | [direction.md](direction.md) | The hybrid store (markdown + events + SQLite cache, hooks) and the phased build log |
+| [stdlib-runtime.md](stdlib-runtime.md) | Run on a plain Python 3.12+: `pyyaml` dropped from the runtime (built 2026-12-11), `uv` next (proposed) |
