@@ -70,12 +70,13 @@ genuinely just checked. (format-spec, *Verification happens on use*.)
 
 ### 3. Create the territory
 
-    T=~/.claude/memory/territories/<path>
-    mkdir -p "$T"
-    cp templates/territory-MEMORY.md "$T/MEMORY.md"
+Skip this when the territory exists. Otherwise:
 
-Fill in frontmatter: `territory`, `layer`, `consumes`, `consumed_by`, and `members` with
-each repo's `owner` and `mode`.
+    mem new-territory <area>/<name> -d "<what it covers>" -p "<when to read it>"
+
+It writes MEMORY.md and the ROUTER.md line. Leave `--link` off here: the silo still holds
+files, so `mem link` refuses it until step 4 has emptied it. Link once the silo is empty;
+that adds each repo to `members:` as `{owner: self, mode: active}`, to correct if wrong.
 
 ### 4. Move content, deciding one of four verdicts per file
 

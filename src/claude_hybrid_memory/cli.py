@@ -12,6 +12,7 @@ Read
 
 Write
     mem new <slug> -d DESCRIPTION -v VOL|-s STATUS|--record [-g GROUP] [-t TERRITORY] < body
+    mem new-territory AREA/NAME -d SUBJECT [-p PULL-WHEN] [--new-area] [--link]
     mem verified <slug> -m WHAT-WAS-CHECKED      # the claim held; a drift is an Edit first
     mem no-split <slug> -m REASON          # a big file the user says stays whole
     mem supersede <old> <new>                    # `mem new` <new> first; relinks [[old]]
@@ -1999,6 +2000,10 @@ def main(argv: list[str] | None = None) -> int:
             from claude_hybrid_memory import new
 
             return new.main(args[1:])
+        if args[:1] == ["new-territory"]:
+            from claude_hybrid_memory import territory
+
+            return territory.main(args[1:])
         if args[:1] == ["backfill-verified"]:
             from claude_hybrid_memory import verified
 

@@ -278,20 +278,23 @@ with no persisted-output preview. Moved to the rules file 2026-11-03.
 
 **Most machines should skip steps 4 and 5 and use fast adoption instead:**
 `mem migrate inventory | summarize | map | apply` lands every existing silo at once, with one
-checkpoint to approve the territory map (`fast-adoption.md`). The manual route below is for
-standing up one territory by hand.
+checkpoint to approve the territory map (`fast-adoption.md`).
 
-Pick one. A good first move is the largest self-contained silo whose exports every other
-territory needs, such as a dependency-policy repo:
+**Any territory after that, including one for brand-new work, is one command**, run from
+the repo it is about:
 
-    T=~/.claude/memory/territories/utility/dep-policy
-    mkdir -p "$T"
-    cp templates/territory-MEMORY.md "$T/MEMORY.md"
-    cp templates/EXPORTS.md          "$T/EXPORTS.md"
+    mem new-territory solo/flight-tracker -d "Fare watcher for the cruise flights" \
+        -p "trip fares come up" --link
 
-Fill in the frontmatter (`territory`, `layer`, `consumes`, `consumed_by`, `members`) and
-the gates. Then migrate content into it with `/memory-migrate`, which is a separate
-procedure: see `migration.md`.
+It writes the territory's MEMORY.md (rendered, so `mem new -g` works from the first write)
+and its ROUTER.md line under its area, refreshes ALWAYS.md, and with `--link` does step 5.
+An area that does not exist yet is refused, with the list of the areas that do: pick one, or
+pass `--new-area`. A territory with no repo of its own (a shape, a trip, a person) takes no
+`--link`, because ROUTER.md routes sessions to it. Add `EXPORTS.md` by hand only if other
+territories must obey its contracts. Never `mkdir` a territory: a hand-built one skips the
+router line, and `router-missing-territory` then fails the audit.
+
+To move existing silo content into it, use `/memory-migrate` (`migration.md`).
 
 ## 5. Point repos at the territory
 

@@ -191,7 +191,7 @@ def new_index(territory: str, silos: list[dict], inv: dict, today: str) -> str:
     )
 
 
-def router_line(root: Path, territory: str, subject: str) -> str | None:
+def router_line(root: Path, territory: str, subject: str, pull_when: str = "") -> str | None:
     """Bring ROUTER.md's line for `territory` up to date: a `[legacy]` line gets its count,
     a missing one is added under its area. Returns what was done, or None."""
     f = root / "ROUTER.md"
@@ -210,6 +210,8 @@ def router_line(root: Path, territory: str, subject: str) -> str | None:
     if re.search(rf"^- (?:[\w./-]+, )*{re.escape(territory)}(?=[\s,:]|$)", text, re.M):
         return None
     line = f"- {territory} ({n}) : {subject or territory}."
+    if pull_when:
+        line += f"\n  PULL WHEN: {pull_when}"
     area = territory.split("/", 1)[0]
     m = re.search(rf"^## {re.escape(area)}\b.*$", text, re.M)
     if m:

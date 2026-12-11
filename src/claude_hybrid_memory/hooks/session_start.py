@@ -535,7 +535,10 @@ def output(store: Path, cwd: Path, claude_md: Path = CLAUDE_MD, write: bool = Tr
                 f"**This directory maps to NO territory.** ({cwd}) Memory written "
                 "here will land in an unrouted per-directory silo, which is the "
                 f"problem the store exists to fix. {pick}; confirm with the user first if "
-                "unsure. Territories: " + ", ".join(all_t) + "."
+                "unsure. If this is new work no territory covers, create one from here "
+                "instead (never by hand): `mem new-territory <area>/<name> -d <what it "
+                "covers> -p <when to read it> --link` (`solo` for a standalone repo). "
+                "Territories: " + ", ".join(all_t) + "."
             )
     overdue = retro_overdue(read(store / "ROUTER.md"))
     if overdue is not None:
