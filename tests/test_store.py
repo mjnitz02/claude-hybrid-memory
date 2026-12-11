@@ -61,7 +61,7 @@ def test_unquoted_colon_falls_back_and_says_so():
     assert len(problems) == 1 and "not valid YAML" in problems[0]
 
 
-def test_yaml_reads_quoting_the_hand_parser_got_wrong():
+def test_reads_the_quoting_the_hand_parser_got_wrong():
     # undumped-observation-is-evidence.md: the old strip("\"'") ate the closing quote;
     # jai-proxy-card-recheck.md: escaped quotes came through with their backslashes
     meta, _, problems = parse_frontmatter(

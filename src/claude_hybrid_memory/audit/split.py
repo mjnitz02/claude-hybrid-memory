@@ -49,8 +49,8 @@ class NoSplit(NamedTuple):
 
 
 def no_split(meta: dict) -> NoSplit | None:
-    """The `splittable:` decline on a memory, or None if it has none. YAML reads a bare
-    `no` as False, so that counts as a decline too."""
+    """The `splittable:` decline on a memory, or None if it has none. A bare `no` is one:
+    the frontmatter reader keeps it as text, and YAML (pyyaml before 2026-12-11) as False."""
     v = meta.get("splittable")
     if v is False:
         return NoSplit(None, "")

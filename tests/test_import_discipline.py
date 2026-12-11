@@ -100,3 +100,26 @@ def test_post_tool_rejects_an_ordinary_payload_before_parsing_it():
             {"tool_input": {"file_path": str(pt.PROJECTS / "-Users-x-repo" / "memory" / "x.md")}}
         )
     )
+
+
+def test_the_runtime_imports_only_the_stdlib():
+    # docs/stdlib-runtime.md: mem runs on a plain Python 3.12+, so a third-party import
+    # anywhere under src/, at any depth or inside a function, is a runtime dependency.
+    import ast
+    from pathlib import Path
+
+    src = Path(__file__).resolve().parents[1] / "src"
+    outside = []
+    for f in sorted(src.rglob("*.py")):
+        for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                names = [node.module]
+            else:
+                continue
+            for name in names:
+                top = name.split(".")[0]
+                if top != "claude_hybrid_memory" and top not in sys.stdlib_module_names:
+                    outside.append(f"{f.relative_to(src)}:{node.lineno} imports {name}")
+    assert outside == []

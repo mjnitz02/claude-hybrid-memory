@@ -6,11 +6,14 @@ import datetime as dt
 import re
 from pathlib import Path
 
-import yaml
-
 from claude_hybrid_memory.findings import ERROR, INFO, WARN, Finding
 from claude_hybrid_memory.spec import OBSOLETE_FIELDS, STATUSES
-from claude_hybrid_memory.store import Memory, _Loader, parse_frontmatter
+from claude_hybrid_memory.store import (
+    FrontmatterError,
+    Memory,
+    parse_frontmatter,
+    parse_yaml_subset,
+)
 
 _FM_LINE = re.compile(r"^(\s*)([A-Za-z_][\w.-]*)(\s*:\s+)(\S.*?)\s*$")
 
@@ -32,7 +35,8 @@ def quote_frontmatter(text: str) -> tuple[str, list[str]] | None:
     """Double-quote each plain scalar YAML misreads (`frontmatter-not-yaml`).
 
     Quotes the raw text after `key: `, not the lenient parser's value, which strips quote
-    characters. Returns None unless strict YAML then reads every quoted value back verbatim.
+    characters. Returns None unless the strict reader then reads every quoted value back
+    verbatim.
     """
     end = text.find("\n---", 3)
     lines, quoted, parent = text[3:end].split("\n"), {}, None
@@ -53,10 +57,8 @@ def quote_frontmatter(text: str) -> tuple[str, list[str]] | None:
         return None
     block = "\n".join(lines)
     try:
-        meta = yaml.load(block, _Loader)
-    except yaml.YAMLError:
-        return None
-    if not isinstance(meta, dict):
+        meta, _ = parse_yaml_subset(block)
+    except FrontmatterError:
         return None
     for (par, key), val in quoted.items():
         got = (meta.get(par) or {}).get(key) if par else meta.get(key)

@@ -6,8 +6,8 @@ plugin"); for a terminal `mem`, `uv tool install -e .` in a clone. `mem --help` 
 list too, grouped; `mem <command> --help` describes one. Flags (`--root`,
 `--json`, and `-t` on every command that takes a territory) may go before or after the
 command. `--json` gives machine output on most
-commands. There is one dependency, `pyyaml`, for frontmatter, and it is never on the hook
-path.
+commands. There are no runtime dependencies: everything under `src/` is the standard
+library, and a test fails on any third-party import (`stdlib-runtime.md`).
 
 Exit codes: 0 clean, 1 findings at error level, 2 tool error.
 

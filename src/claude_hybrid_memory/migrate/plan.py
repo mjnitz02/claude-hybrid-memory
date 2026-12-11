@@ -1,7 +1,7 @@
 """Stage 3 (fast-adoption §6): the territory map, the one checkpoint.
 
 Code drafts the plan from the inventory and the summaries; the user edits it and approves it.
-It lives at `<store>/migrate/plan.yaml`, not in `.cache/`: their edits are decisions, not
+It lives at `<store>/migrate/plan.toml`, not in `.cache/`: their edits are decisions, not
 derived data, so the store's own commits keep every version of it.
 
 Code, not the model, decides what it can check: whether a territory already exists,
@@ -18,9 +18,8 @@ import datetime as dt
 import hashlib
 import json
 import re
+import tomllib
 from pathlib import Path
-
-import yaml
 
 ACTIONS = ("land", "relocate", "archive")
 DESCRIPTIONS = ("keep", "proposed")
@@ -32,16 +31,26 @@ HEADER = """\
 # The territory map: docs/fast-adoption §6, the one checkpoint.
 #
 # Drafted by `mem migrate map` from the inventory and the Sonnet summaries. Edit freely:
-#   territory     where the silo's files go (new: true means it is created at landing)
-#   action        land (default) | relocate (set `to:` a territory) | archive
-#   description   keep | proposed (the summary's conclusion, which you may edit)
+#   territory     where the silo's files go (new = true means it is created at landing)
+#   action        "land" (default) | "relocate" (set to = "area/name") | "archive"
+#   description   "keep" | "proposed" (the summary's conclusion, which you may edit)
 #   signals       what the draft saw; read only, never acted on
 # Then `mem migrate map --approve`. Any edit after approving voids the approval.
 """
+CONVERT = "uv run scripts/plan-yaml-to-toml.py"
+
+
+class PlanNeedsConversion(SystemExit):
+    """A store whose plan is still YAML. A SystemExit, so the CLI prints it and stops:
+    `mem mv` and the retro queue must not carry on as if there were no plan."""
 
 
 def path(root: Path) -> Path:
-    return root / "migrate" / "plan.yaml"
+    return root / "migrate" / "plan.toml"
+
+
+def prev_path(root: Path) -> Path:
+    return root / "migrate" / "plan.prev.toml"
 
 
 def territories(root: Path) -> set[str]:
@@ -211,15 +220,75 @@ def approve(plan: dict) -> dict:
 
 def load(root: Path) -> dict | None:
     f = path(root)
-    return yaml.safe_load(f.read_text(encoding="utf-8")) if f.is_file() else None
+    if f.is_file():
+        return tomllib.loads(f.read_text(encoding="utf-8"))
+    old = f.with_suffix(".yaml")
+    if old.is_file():
+        raise PlanNeedsConversion(
+            f"mem: {old} is a YAML plan, and mem now reads {f.name}. Convert it once, "
+            f"from the claude-hybrid-memory checkout: {CONVERT} {root}"
+        )
+    return None
 
 
 def write(root: Path, plan: dict) -> Path:
     f = path(root)
     f.parent.mkdir(parents=True, exist_ok=True)
-    body = yaml.safe_dump(plan, sort_keys=False, allow_unicode=True, width=100)
-    f.write_text(HEADER + "\n" + body, encoding="utf-8")
+    f.write_text(HEADER + "\n" + emit(plan), encoding="utf-8")
     return f
+
+
+def emit(plan: dict) -> str:
+    """The plan as TOML, for its one shape: top-level scalars, `[approved]`, then
+    `[[silos]]`, each followed by its `[[silos.files]]`. A None is dropped, since TOML has no
+    null; `decisions()` reads every field with `.get()`, so it hashes the same either way."""
+    out: list[str] = []
+    _table(plan, [], out)
+    return "\n".join(out).lstrip("\n") + "\n"
+
+
+def _table(d: dict, at: list[str], out: list[str]) -> None:
+    subs = []
+    for k, v in d.items():
+        if v is None:
+            continue
+        if isinstance(v, dict) or (isinstance(v, list) and v and isinstance(v[0], dict)):
+            subs.append((k, v))
+        else:
+            out.append(f"{_key(k)} = {_scalar(v)}")
+    for k, v in subs:
+        name = ".".join(_key(x) for x in [*at, k])
+        if isinstance(v, dict):
+            out += ["", f"[{name}]"]
+            _table(v, [*at, k], out)
+            continue
+        for item in v:
+            if not isinstance(item, dict):
+                raise TypeError(f"{name}: a list mixing tables and values")
+            out += ["", f"[[{name}]]"]
+            _table(item, [*at, k], out)
+
+
+def _key(k: str) -> str:
+    return k if re.fullmatch(r"[A-Za-z0-9_-]+", k) else _str(k)
+
+
+def _str(s: str) -> str:
+    # A JSON string is a TOML basic string, except that TOML also forbids a raw DEL (U+007F),
+    # which json.dumps leaves as it is.
+    return json.dumps(s, ensure_ascii=False).replace("\x7f", "\\u007f")
+
+
+def _scalar(v) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, str):
+        return _str(v)
+    if isinstance(v, list) and not any(isinstance(x, dict | list) for x in v):
+        return "[" + ", ".join(_scalar(x) for x in v if x is not None) + "]"
+    raise TypeError(f"{v!r} is not in the plan's shape")
 
 
 def table(plan: dict, inv: dict) -> list[str]:

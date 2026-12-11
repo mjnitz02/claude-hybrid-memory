@@ -22,7 +22,7 @@ does it most cheaply:
 |---|---|---|---|
 | 1. Inventory | `mem migrate inventory` (code) | the silos | one JSON record per file, no model |
 | 2. Summarize | a **Sonnet** summarizer, **one fresh process per file** | one file plus its directive | one small JSON summary per file, and one per silo index |
-| 3. Map | the main session, with the maintainer | only the stage 1 and 2 output | `plan.yaml`: every silo and file to a territory. **The one checkpoint.** |
+| 3. Map | the main session, with the maintainer | only the stage 1 and 2 output | `plan.toml`: every silo and file to a territory. **The one checkpoint.** |
 | 4. Land | `mem migrate apply` (code) | the plan | files moved as they are, dated with the day each was last written, silos linked, indexes rendered, one store commit per silo |
 | 4b. Volatility | a **Sonnet** classifier, one fresh process per landed memory (`mem migrate volatility`) | one memory plus its directive | `volatility:` on every memory with no `status:` to imply one; the maintainer spot-checks a sample, then `--write` lands it in one commit |
 | 5. Refine | `mem audit` and the summaries, as a queue; `/memory-retro` works it | one queue item at a time | better descriptions, splits, compactions, relocations |
@@ -176,22 +176,26 @@ vocabulary for `kind` and the meaning of each `shape`, and nothing else from thi
 
 ## 6. Stage 3: the map, the one checkpoint
 
-    mem migrate map [--rebuild] [--approve]   # <store>/migrate/plan.yaml, and the table
+    mem migrate map [--rebuild] [--approve]   # <store>/migrate/plan.toml, and the table
 
 Code builds a first plan from the summaries; the main session refines it with the maintainer, reading
 only that table. Per silo:
 
-    - silo: -Users-alice-workspaces-cbz-tagger
-      territory: media/cbz-tagger        # existing, or new (with home and layer)
-      new: true
-      mode: active                       # parked when no checkout exists on this disk
-      files:
-        - file: tagging-pipeline.md
-          action: land                   # land | relocate | archive
-          description: keep              # keep | proposed
-        - file: old-api-notes.md
-          action: archive
-          why: "summarizer: obsolete, API retired 2026-06"
+    [[silos]]
+    silo = "-Users-alice-workspaces-cbz-tagger"
+    territory = "media/cbz-tagger"       # existing, or new (with home and layer)
+    new = true
+    mode = "active"                      # parked when no checkout exists on this disk
+
+    [[silos.files]]
+    file = "tagging-pipeline.md"
+    action = "land"                      # land | relocate | archive
+    description = "keep"                 # keep | proposed
+
+    [[silos.files]]
+    file = "old-api-notes.md"
+    action = "archive"
+    why = "summarizer: obsolete, API retired 2026-06"
 
 `land` is the default for everything. `relocate` (to another territory) and `archive` come
 only from a summary flag or an inventory signal, and the maintainer sees each one. Promotions to
@@ -210,10 +214,11 @@ decision, as direction.md Phase 6 already says, and are not touched.
 Once the maintainer approves the map, stage 4 runs on all of it.
 
 *Built 2026-10-23.* Where the plan lives and how approval works:
-- **`<store>/migrate/plan.yaml`, not `.cache/`.** The maintainer's edits are decisions, not derived
-  data, so the store's own commits keep every version.
+- **`<store>/migrate/plan.toml`, not `.cache/`.** The maintainer's edits are decisions, not derived
+  data, so the store's own commits keep every version. It was `plan.yaml` until
+  2026-12-11; a store migrated before then converts it once (`setup.md`, "Upgrading").
 - **`map` never redraws over an existing plan.** `--rebuild` redrafts and keeps the old one
-  as `plan.prev.yaml`.
+  as `plan.prev.toml`.
 - **Code decides what it can check.** `new` means no `MEMORY.md` on disk yet; `in_router`
   means the name appears in `ROUTER.md`. A relocation needs a hint that resolves to a real
   territory, or to the home of a repo another silo is for. A hint naming nothing real stays

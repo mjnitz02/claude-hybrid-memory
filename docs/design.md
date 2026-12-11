@@ -312,8 +312,9 @@ that name.
 ## Tooling
 
 Originally one file, `tools/mem.py`, stdlib only. Since 2026-10-21 it is the `claude_hybrid_memory`
-package in `src/`, run as `mem <cmd>` (`docs/setup.md` step 3). Its one dependency is
-`pyyaml` for frontmatter; the hook path stays stdlib only.
+package in `src/`, run as `mem <cmd>` (`docs/setup.md` step 3). It used `pyyaml` for
+frontmatter from 2026-10-21 to 2026-12-11; since then it is stdlib only again, with a
+strict reader for the subset of YAML the store writes (`stdlib-runtime.md`).
 
 | Command | What it does |
 |---|---|
