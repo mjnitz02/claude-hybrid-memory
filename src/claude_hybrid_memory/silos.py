@@ -74,7 +74,8 @@ def do_link(
                 ERROR,
                 "link-no-territory",
                 territory,
-                f"{tpath} has no MEMORY.md; create the territory first",
+                f"{tpath} has no MEMORY.md; create it with `mem new-territory {territory} "
+                "-d <what it covers> -p <when to read it> --link`, which also links",
             )
         )
         return out

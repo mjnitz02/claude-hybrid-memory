@@ -82,6 +82,17 @@ def main(t0: float | None = None) -> int:
     store = Path(os.path.realpath(STORE))
     real = Path(os.path.realpath(path))
     if store not in real.parents:
+        if event == "write" and (note := _stray(Path(path), real)):
+            print(
+                json.dumps(
+                    {
+                        "hookSpecificOutput": {
+                            "hookEventName": "PostToolUse",
+                            "additionalContext": note,
+                        }
+                    }
+                )
+            )
         return 0
     rel = real.relative_to(store)
     if rel.parts[0] in SKIP:
@@ -112,6 +123,26 @@ def main(t0: float | None = None) -> int:
             )
         )
     return 0
+
+
+def _stray(path: Path, real: Path) -> str:
+    """The note for a memory written into a silo no territory backs: the harness recipe, run
+    in a repo with no territory yet ("can you stick that in your memory?" in a fresh clone).
+    It lands where the store never looks, and `mem link` later refuses the silo as occupied.
+    Said at the write, because nothing else would ever say it."""
+    projects = Path(os.path.realpath(PROJECTS))
+    if real.name == "MEMORY.md" or real.parent.name != "memory":
+        return ""
+    if real.parent.parent.parent != projects:
+        return ""
+    return (
+        f"**That memory went into an unrouted silo** ({path}), which the memory store never "
+        "reads, and it blocks `mem link` for this repo later. This repo has no territory "
+        "yet. Fix it now, in this order: delete the file you just wrote (and its MEMORY.md "
+        "line); if a territory in ROUTER.md covers this work, `mem link -t <territory> "
+        "--write`, else `mem new-territory <area>/<name> -d <what it covers> -p <when to "
+        "read it> --link`; then write the memory again with `mem new`."
+    )
 
 
 def _bash(data: dict, t0: float) -> int:

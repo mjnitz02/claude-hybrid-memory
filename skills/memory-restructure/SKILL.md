@@ -73,10 +73,11 @@ B disappears. Its memories, members and repos all become A's.
 
 C is new. Some of A's memories, and the repos they belong to, go there.
 
-1. **Create C.** Write `territories/C/MEMORY.md` with the four frontmatter fields
-   (`territory`, `consumes`, `consumed_by`, `members`), a one-paragraph intro and an empty
-   `## MEMORIES` section. Copy the shape of an existing index. Add C's ROUTER.md entry under
-   its area, with a `PULL WHEN`. Set `consumes: A` on C (and `consumed_by: C` on A) only
+1. **Create C.** Never by hand:
+
+       mem new-territory C -d "<what it covers>" -p "<when to read it>"
+
+   It writes C's MEMORY.md and its ROUTER.md line under its area. Set `consumes: A` on C (and `consumed_by: C` on A) only
    if C must obey A's cluster contracts: it obliges C's index to inline every one of A's
    exports, and an export that means nothing to C is an `export-not-inlined` error. When C
    merely uses something A makes, link to it with a wikilink in C's head instead.

@@ -253,3 +253,19 @@ def test_a_write_into_a_hand_written_territory_leaves_its_index_alone(fx: Fixtur
     mem.write_text("---\nname: kit-new\ndescription: New.\n---\n\nBody.\n")
     assert post(fx, "Write", mem)[0] == 0
     assert idx.read_text() == before
+
+
+def test_a_harness_write_into_an_unrouted_silo_says_how_to_fix_it(fx: Fixture):
+    """A fresh clone with no territory, and "stick that in your memory": the harness recipe
+    writes into a bare silo the store never reads. The note is the only thing that says so."""
+    silo = fx.projects / silo_name(str(fx.elsewhere)) / "memory"
+    silo.mkdir(parents=True)
+    stray = silo / "new-thing.md"
+    stray.write_text("---\nname: new-thing\n---\nx\n")
+    rc, out = post(fx, "Write", stray)
+    note = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+    assert rc == 0 and "unrouted silo" in note and "mem new-territory" in note
+    # its own index, a linked silo and anything outside a silo stay quiet
+    assert post(fx, "Write", silo / "MEMORY.md") == (0, "")
+    assert post(fx, "Write", fx.projects / "x" / "notes.md") == (0, "")
+    assert not (fx.store / "events").exists()

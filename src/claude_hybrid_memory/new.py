@@ -139,7 +139,11 @@ def make(
     description = " ".join(description.split())
     tdir = root / "territories" / territory
     if not (tdir / "MEMORY.md").is_file():
-        raise Refused(f"no territory {territory!r} (no territories/{territory}/MEMORY.md)")
+        raise Refused(
+            f"no territory {territory!r} (no territories/{territory}/MEMORY.md). If it is "
+            f"new, create it first: `mem new-territory {territory} -d <what it covers> "
+            "-p <when to read it> [--link]`"
+        )
     if not SLUG_RE.match(slug):
         raise Refused(f"{slug!r} is not a kebab-case slug (a-z, 0-9, single hyphens)")
     if slug in ("MEMORY", "EXPORTS"):
@@ -304,7 +308,11 @@ def main(argv: list[str]) -> int:
         territory, _ = territory_for(Path.cwd(), a.root)
         if not territory:
             print(
-                "this directory maps to no territory; pass --territory (see ROUTER.md)",
+                "mem new: this directory maps to no territory. If one in ROUTER.md covers "
+                "it, pass -t <territory> (and `mem link -t <territory> --write` from the "
+                "repo, so later sessions load it). If this is new work, create one first: "
+                "`mem new-territory <area>/<name> -d <what it covers> -p <when to read "
+                "it> --link`, then rerun this. Never write into ~/.claude/projects instead.",
                 file=sys.stderr,
             )
             return 2

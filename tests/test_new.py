@@ -106,7 +106,7 @@ def test_new_refuses_and_writes_nothing(fx: Fixture):
     rc, _, err = new(fx, "kit-ok", "-d", "x", body="")
     assert rc == 2 and "stdin" in err
     rc, _, err = new(fx, "kit-ok", "-d", "x", cwd=fx.elsewhere)
-    assert rc == 2 and "--territory" in err
+    assert rc == 2 and "-t <territory>" in err and "mem new-territory" in err
     assert sorted(p.name for p in (fx.store / KIT).iterdir()) == before
 
 
