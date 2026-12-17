@@ -56,8 +56,9 @@ they are what `mem install` does, or what the plugin provides.
 **On Windows** it needs Git for Windows, since Claude Code runs the hooks through Git Bash.
 The code is written for POSIX; `_windows.py` translates at the edge (paths print with `/`, a
 silo's link is a directory junction, which needs no admin rights), and `bin/mem` turns on
-Python's UTF-8 mode. Not covered: PowerShell commands are not logged as memory reads, and a
-silo named for a network or WSL share does not resolve to its directory.
+Python's UTF-8 mode. `mem` runs from the Bash tool only, since a plugin's `bin/` is not on
+PowerShell's PATH; SessionStart says so there. A silo named for a network or WSL share does not
+resolve to its directory.
 
 ## The plugin
 

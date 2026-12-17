@@ -8,10 +8,10 @@ import subprocess
 from pathlib import Path
 
 from conftest import Fixture
-from test_plugin import needs_shebang, shim_without_uv
+from test_plugin import SH, script, shim_without_uv, stamp
 
 from claude_hybrid_memory._windows import slashes
-from claude_hybrid_memory.hooks import post_tool
+from claude_hybrid_memory.hooks import post_tool, session_start
 from claude_hybrid_memory.silos import silo_workdir
 
 
@@ -34,23 +34,25 @@ def test_the_prefilter_sees_a_backslashed_store_path():
     assert post_tool._maybe_memory(slashes(raw))
 
 
-@needs_shebang
 def test_the_shim_runs_a_windows_venv_in_utf8(tmp_path: Path):
     f = shim_without_uv(tmp_path)
     root = f.parent.parent.resolve()
     (root / "uv.lock").write_text("")
     venv = tmp_path / "c" / "claude-hybrid-memory" / "venv"
     (venv / "Scripts").mkdir(parents=True)
-    exe = venv / "Scripts" / "mem.exe"
-    exe.write_text('#!/bin/sh\necho "$PYTHONUTF8 $*"\n')
-    exe.chmod(0o755)
-    (venv / ".plugin-root").write_text(f"{root}\n")
+    script(venv / "Scripts" / "mem.exe", '#!/bin/sh\necho "$PYTHONUTF8 $*"\n')
+    stamp(venv, root)
     env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "XDG_CACHE_HOME": str(tmp_path / "c")}
     p = subprocess.run(
-        [str(f), "audit"], capture_output=True, text=True, env={**env, "OS": "Windows_NT"}
+        [*SH, str(f), "audit"], capture_output=True, text=True, env={**env, "OS": "Windows_NT"}
     )
     assert p.stdout == "1 audit\n", p.stderr
 
 
 def test_a_drive_silo_is_not_found_off_windows(fx: Fixture):
     assert os.name == "nt" or silo_workdir("C--Users-nobody-repo") is None
+
+
+def test_only_a_windows_session_is_told_which_shell_runs_mem(fx: Fixture):
+    out = session_start.output(fx.store, fx.repo, fx.home / "CLAUDE.md", write=False)
+    assert ("not PowerShell" in out) == (os.name == "nt")

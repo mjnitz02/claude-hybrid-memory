@@ -52,7 +52,7 @@ RETIRED_SKILLS = ("memory-refine",)  # folded into memory-retro, 2026-12-08
 # the two together), and what the pre-plugin settings.json entries ran.
 HOOKS = {
     "SessionStart": ("startup|resume|clear|compact", "session-start"),
-    "PostToolUse": ("Read|Write|Edit|Bash", "post-tool"),
+    "PostToolUse": ("Read|Write|Edit|Bash|PowerShell", "post-tool"),
     "SessionEnd": (None, "session-end"),
 }
 

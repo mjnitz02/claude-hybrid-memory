@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
-import pytest
 from conftest import REPO
 
 from claude_hybrid_memory import install
@@ -53,8 +53,19 @@ def test_no_directory_a_plugin_would_misread():
     assert os.access(REPO / "bin" / "mem", os.X_OK)
 
 
-# Windows cannot exec these fakes; there, CI runs the real bin/mem through Git Bash instead.
-needs_shebang = pytest.mark.skipif(os.name == "nt", reason="runs a #!/bin/sh file directly")
+# Windows cannot exec a #!/bin/sh file; Claude Code runs bin/mem through Git Bash there.
+SH = [shutil.which("sh") or "sh"] if os.name == "nt" else []
+
+
+def script(f: Path, text: str) -> None:
+    f.write_text(text, newline="\n")  # sh chokes on the CRLF Windows would write
+    f.chmod(0o755)
+
+
+def stamp(venv: Path, root: Path) -> None:
+    """Mark `venv` built for `root`, spelled as the shim's `pwd -P` does: /c/... in Git Bash."""
+    p = subprocess.run(["sh", "-c", "pwd -P"], cwd=root, capture_output=True, text=True)
+    (venv / ".plugin-root").write_text(p.stdout, newline="\n")
 
 
 def shim_without_uv(tmp_path: Path) -> Path:
@@ -67,18 +78,18 @@ def shim_without_uv(tmp_path: Path) -> Path:
     )
     assert "/nonexistent/uv" in text
     f = root / "bin" / "mem"
-    f.write_text(text)
-    f.chmod(0o755)
+    script(f, text)
     return f
 
 
-@needs_shebang
 def test_shim_without_uv_fails_open_and_says_why(tmp_path: Path):
     f = shim_without_uv(tmp_path)
     env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "XDG_CACHE_HOME": str(tmp_path / "c")}
 
     def go(*args: str) -> subprocess.CompletedProcess:
-        return subprocess.run([str(f), *args], capture_output=True, text=True, env=env, input="")
+        return subprocess.run(
+            [*SH, str(f), *args], capture_output=True, text=True, env=env, input=""
+        )
 
     p = go("hook", "session-start")
     ctx = json.loads(p.stdout)["hookSpecificOutput"]["additionalContext"]
@@ -89,7 +100,6 @@ def test_shim_without_uv_fails_open_and_says_why(tmp_path: Path):
     assert p.returncode == 127 and "needs uv" in p.stderr
 
 
-@needs_shebang
 def test_shim_fast_path_runs_the_stamped_venv(tmp_path: Path):
     # a venv stamped for this root is exec'd directly, with no uv involved
     f = shim_without_uv(tmp_path)
@@ -97,14 +107,13 @@ def test_shim_fast_path_runs_the_stamped_venv(tmp_path: Path):
     (root / "uv.lock").write_text("")
     venv = tmp_path / "c" / "claude-hybrid-memory" / "venv"
     (venv / "bin").mkdir(parents=True)
-    (venv / "bin" / "mem").write_text('#!/bin/sh\necho "venv mem $*"\n')
-    (venv / "bin" / "mem").chmod(0o755)
-    (venv / ".plugin-root").write_text(f"{root}\n")
+    script(venv / "bin" / "mem", '#!/bin/sh\necho "venv mem $*"\n')
+    stamp(venv, root)
     env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "XDG_CACHE_HOME": str(tmp_path / "c")}
-    p = subprocess.run([str(f), "log", "-n", "1"], capture_output=True, text=True, env=env)
+    p = subprocess.run([*SH, str(f), "log", "-n", "1"], capture_output=True, text=True, env=env)
     assert p.stdout == "venv mem log -n 1\n", p.stderr
     # a newer uv.lock means a dependency changed: the fast path is refused (and, with no
     # uv here, the call fails rather than running a stale venv)
     os.utime(root / "uv.lock", (2e9, 2e9))
-    p = subprocess.run([str(f), "log"], capture_output=True, text=True, env=env)
+    p = subprocess.run([*SH, str(f), "log"], capture_output=True, text=True, env=env)
     assert p.returncode == 127 and "venv mem" not in p.stdout
