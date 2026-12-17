@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+from typing import Any
 
 
 def patch() -> None:
@@ -28,6 +29,10 @@ def patch() -> None:
         return to_str(self).replace("\\", "/")
 
     WindowsPath.__str__ = WindowsPath.__fspath__ = posix
+    # pathlib compares, hashes and sorts by this, cached: left native, so a path made before
+    # the patch (pytest's, say) still equals one made after it
+    private: Any = WindowsPath
+    private._str_normcase = property(lambda self: to_str(self).replace("/", "\\").lower())
     WindowsPath.is_symlink = lambda self: is_symlink(self) or self.is_junction()
     WindowsPath.symlink_to = symlink_to
 
