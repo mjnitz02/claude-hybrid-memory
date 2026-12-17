@@ -155,7 +155,7 @@ def build(root: Path, sources: list[Path]) -> dict:
     for src in sources:
         # a landed silo's files live on in memory.premigration, under the same silo name
         name = src.parent.name if src.name in ("memory", "memory.premigration") else src.name
-        wd = silo_workdir(name) if name.startswith("-") else None
+        wd = silo_workdir(name)
         s = SiloRecord(name, str(src), str(wd) if wd else None, _repo_name(name, wd))
         index = src / "MEMORY.md"
         s.index = index.read_text(encoding="utf-8", errors="replace") if index.is_file() else ""

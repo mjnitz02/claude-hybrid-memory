@@ -67,6 +67,10 @@ def _maybe_memory(raw: str) -> bool:
 def main(t0: float | None = None) -> int:
     t0 = time.perf_counter() if t0 is None else t0
     raw = sys.stdin.read()
+    if sys.platform == "win32":
+        from claude_hybrid_memory._windows import slashes
+
+        raw = slashes(raw)
     # Memory is reached either directly or through a silo symlink under projects/.
     if not _maybe_memory(raw):
         return 0
@@ -179,7 +183,7 @@ def bash_events(cmd: str, cwd: str, store: Path) -> list[tuple[str, str]]:
         if any(c in tok for c in "*?["):
             continue
         t = re.sub(r"^(?:~|\$HOME|\$\{HOME\})(?=/)", home, tok)
-        if not t.startswith("/"):
+        if not os.path.isabs(t):
             if t.endswith(".md"):
                 rel_md.append(t)
             continue

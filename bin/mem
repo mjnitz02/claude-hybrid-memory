@@ -15,11 +15,16 @@ case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
 root=$(cd "$here/.." && pwd -P) || exit 0
 venv="${XDG_CACHE_HOME:-$HOME/.cache}/claude-hybrid-memory/venv"
 stamp="$venv/.plugin-root"
+mem="$venv/bin/mem"
+if [ "${OS:-}" = Windows_NT ]; then  # in Git Bash, which is how Claude Code runs this there
+  mem="$venv/Scripts/mem.exe"
+  export PYTHONUTF8=1
+fi
 
 built=
 [ -f "$stamp" ] && IFS= read -r built < "$stamp"
-if [ "$built" = "$root" ] && [ -x "$venv/bin/mem" ] && ! [ "$root/uv.lock" -nt "$stamp" ]; then
-  exec "$venv/bin/mem" "$@"
+if [ "$built" = "$root" ] && [ -x "$mem" ] && ! [ "$root/uv.lock" -nt "$stamp" ]; then
+  exec "$mem" "$@"
 fi
 
 is_hook=0
@@ -49,4 +54,4 @@ if ! UV_PROJECT_ENVIRONMENT="$venv" "$uv" sync --project "$root" --frozen --no-d
   exit 1
 fi
 printf '%s\n' "$root" > "$stamp"
-exec "$venv/bin/mem" "$@"
+exec "$mem" "$@"

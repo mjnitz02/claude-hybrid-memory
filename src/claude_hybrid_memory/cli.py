@@ -286,7 +286,10 @@ def _in_changed(findings, root):
             f"--changed needs the store's history; {real} is not a git repository", file=sys.stderr
         )
         return None
-    pend = {os.path.join(real, p.strip('"')) for p in storegit.pending(type(root)(real))}
+    pend = {
+        os.path.realpath(os.path.join(real, p.strip('"')))
+        for p in storegit.pending(type(root)(real))
+    }
     return [x for x in findings if os.path.realpath(str(x.path)) in pend]
 
 
@@ -997,7 +1000,10 @@ def _storegit(argv: list[str]) -> int:
                 file=sys.stdout if r.status == "committed" else sys.stderr,
             )
         return 0 if r.status == "committed" else 1
-    paths = [os.path.relpath(os.path.realpath(p), root) if os.path.isabs(p) else p for p in a.paths]
+    paths = [
+        str(Path(os.path.relpath(os.path.realpath(p), root))) if os.path.isabs(p) else p
+        for p in a.paths
+    ]
     if cmd in ("log", "diff"):
         # `mem log cards/cairn` and `mem log cairn-status` as a session types them, not only
         # store-relative paths. A name that is none of these says so: an empty log read as
@@ -1450,7 +1456,11 @@ def _show_at(conn, a) -> int:
     if len(rows) == 1:
         path, container, slug = rows[0]
     else:
-        path = os.path.relpath(os.path.realpath(a.spec), root) if os.path.isabs(a.spec) else a.spec
+        path = (
+            str(Path(os.path.relpath(os.path.realpath(a.spec), root)))
+            if os.path.isabs(a.spec)
+            else a.spec
+        )
         path = storegit.locate(root, sha, path)
         container, slug = os.path.dirname(path).removeprefix("territories/"), Path(path).stem
     data = storegit.read_at(root, sha, path)
@@ -1804,7 +1814,7 @@ def _run_at(a, argv: list[str]) -> int:
         return 2
     root, sha = at
     with tempfile.TemporaryDirectory(prefix="mem-at-") as tmp:
-        tmp = os.path.realpath(tmp)
+        tmp = str(Path(os.path.realpath(tmp)))
         storegit.export(root, sha, Path(tmp))
         rest, skip = [], False
         for x in argv:
