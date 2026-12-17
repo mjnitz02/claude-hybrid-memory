@@ -66,3 +66,61 @@ jobs:
       - run: uv sync --locked
       # Task is pinned in the uv dev group, so `uv run` uses the locked version.
       - run: uv run --locked task check
+  # Not a required check. What the suite cannot reach from a Mac: Git Bash, junctions, and
+  # the pathlib patch in _windows.py, which a new Python could break. Lint runs on Linux.
+  check_windows:
+    name: windows-latest / py3.13
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      UV_PYTHON: "3.13"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+      # `shell: bash` is Git Bash here, which is what Claude Code runs the hooks through.
+      - name: Install it and use it through bin/mem, in a throwaway home
+        shell: bash
+        env:
+          GIT_AUTHOR_NAME: ci
+          GIT_AUTHOR_EMAIL: ci@example.invalid
+          GIT_COMMITTER_NAME: ci
+          GIT_COMMITTER_EMAIL: ci@example.invalid
+        run: |
+          mem=$PWD/bin/mem
+          mkdir -p "$RUNNER_TEMP/home/repo"
+          cd "$RUNNER_TEMP/home/repo"
+          git init -q
+          HOME=$(cd .. && pwd)
+          USERPROFILE=$(cygpath -w "$HOME")
+          CLAUDE_PROJECT_DIR=$(cygpath -w "$PWD")
+          export HOME USERPROFILE CLAUDE_PROJECT_DIR
+          note=$HOME/.claude/memory/territories/ci/smoke/smoke-note.md
+
+          echo "--- install, which runs all three hooks"
+          "$mem" install
+          echo "--- link this repo to a territory, and write through it"
+          "$mem" new-territory ci/smoke --new-area -d 'Smoke test' -p 'never' --link
+          echo 'Body.' | "$mem" new smoke-note -d 'A café · note' -v stable
+          test -f "$note"
+          ls "$HOME"/.claude/projects/*/memory/smoke-note.md
+          "$mem" show smoke-note | grep -F 'A café · note'
+          "$mem" hook session-start < /dev/null | grep -F 'ci/smoke'
+          echo "--- a read is logged however the path is written"
+          win=$(cygpath -w "$note")
+          jq -n --arg p "$win" '{tool_name: "Read", session_id: "s-read", tool_input: {file_path: $p}}' |
+            "$mem" hook post-tool
+          jq -n --arg c "cat $note" '{tool_name: "Bash", session_id: "s-bash", tool_input: {command: $c}}' |
+            "$mem" hook post-tool
+          for s in s-read s-bash; do
+            grep -F "$s" "$HOME"/.claude/memory/events/*.jsonl |
+              grep -F 'territories/ci/smoke/smoke-note.md'
+          done
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        env:
+          PYTHONUTF8: "1"  # bin/mem sets it; pytest does not go through bin/mem
+        run: |
+          git config --global core.longpaths true
+          uv run --locked pytest

@@ -540,6 +540,11 @@ def output(store: Path, cwd: Path, claude_md: Path = CLAUDE_MD, write: bool = Tr
                 "covers> -p <when to read it> --link` (`solo` for a standalone repo). "
                 "Territories: " + ", ".join(all_t) + "."
             )
+    if sys.platform == "win32":
+        notes.append(
+            "Run `mem` with the Bash tool, not PowerShell: it is a shell script, and only "
+            "Bash has it on PATH."
+        )
     overdue = retro_overdue(read(store / "ROUTER.md"))
     if overdue is not None:
         notes.append(

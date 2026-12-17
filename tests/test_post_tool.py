@@ -95,13 +95,13 @@ def test_garbage_on_stdin_never_breaks_the_session(fx: Fixture):
 # --- Bash: where most memory traffic actually goes ----------------------------------------
 
 
-def bash(fx: Fixture, command: str, cwd=None, session="s1") -> tuple[int, str]:
+def bash(fx: Fixture, command: str, cwd=None, session="s1", tool="Bash") -> tuple[int, str]:
     cmd = hook_cmd()[:-1] + ["post-tool"]
     payload = {
         "session_id": session,
         "cwd": str(cwd or fx.repo),
         "hook_event_name": "PostToolUse",
-        "tool_name": "Bash",
+        "tool_name": tool,
         "transcript_path": str(fx.projects / "p" / "s1.jsonl"),
         "tool_input": {"command": command},
         "tool_response": {},
@@ -269,3 +269,18 @@ def test_a_harness_write_into_an_unrouted_silo_says_how_to_fix_it(fx: Fixture):
     assert post(fx, "Write", silo / "MEMORY.md") == (0, "")
     assert post(fx, "Write", fx.projects / "x" / "notes.md") == (0, "")
     assert not (fx.store / "events").exists()
+
+
+def test_powershell_commands_are_logged_like_bash_ones(fx: Fixture):
+    at = f"$env:USERPROFILE/.claude/memory/{KIT}"
+    for cmd in (
+        f"Get-Content {at}/kit-sync-design.md",
+        f"Set-Content -Path {at}/kit-sync-v1.md -Value x",
+        "Select-String -Pattern backup -Path ~/.claude/memory/territories",
+    ):
+        assert bash(fx, cmd, tool="PowerShell") == (0, "")
+    assert [(e["event"], e["path"], e["tool"]) for e in evs(fx)] == [
+        ("read", f"{KIT}/kit-sync-design.md", "PowerShell"),
+        ("write", f"{KIT}/kit-sync-v1.md", "PowerShell"),
+        ("search", "territories", "PowerShell"),
+    ]

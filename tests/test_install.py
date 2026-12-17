@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +15,8 @@ from claude_hybrid_memory import install, storegit
 from claude_hybrid_memory.hooks import session_start
 
 MEM = "/opt/fixture/bin/mem"
+# a bare environment; Python cannot start in one on Windows
+BARE = dict(os.environ) if os.name == "nt" else {"PATH": "/usr/bin:/bin"}
 
 
 @pytest.fixture
@@ -182,7 +185,10 @@ def test_a_link_to_a_retired_skill_is_removed(home: Path):
     plugin(home)
     link = home / ".claude" / "skills" / install.RETIRED_SKILLS[0]
     link.parent.mkdir(parents=True)
-    link.symlink_to(REPO / "skills" / install.RETIRED_SKILLS[0])
+    gone = home / "old-repo" / "skills" / link.name
+    gone.mkdir(parents=True)
+    link.symlink_to(gone)
+    gone.rmdir()
     assert not (REPO / "skills" / install.RETIRED_SKILLS[0]).exists()
     f = do(home)
     assert any(x.code == "install-legacy-skill" and "retired" in x.message for x in f)
@@ -260,11 +266,11 @@ def test_cli(home: Path, tmp_path: Path):
             "--mem",
             MEM,
         ),
-        {"PATH": "/usr/bin:/bin"},
+        BARE,
     )
     assert rc == 0, err
     assert "would" in out and not home.exists()
-    rc, _, err = run(mem_cmd("install", "--repo", str(tmp_path)), {"PATH": "/usr/bin:/bin"})
+    rc, _, err = run(mem_cmd("install", "--repo", str(tmp_path)), BARE)
     assert rc == 2 and "templates" in err
 
 

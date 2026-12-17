@@ -1,4 +1,4 @@
-"""PostToolUse hook (`mem hook post-tool`, matcher Read|Write|Edit|Bash): usage events.
+"""PostToolUse hook (`mem hook post-tool`, matcher Read|Write|Edit|Bash|PowerShell): usage events.
 
 This fires on every Read, Write, Edit and Bash call in every session, store or not, because
 matchers select tools, not paths. So the hot path is the rejection: stdin is checked for the
@@ -18,7 +18,8 @@ with `rg` beside a heredoc to the scratchpad count as written (retro 2026-12-02)
 heuristic: a file another session wrote inside the window can read as this one's write, and
 a backgrounded command's later writes are missed. Writes are also counted exactly from the
 store's git history (`mem events stats`). A command that runs
-`mem` is skipped, since `mem` logs its own reads and writes.
+`mem` is skipped, since `mem` logs its own reads and writes. PowerShell, the primary shell on
+Windows, is read the same way.
 
 For a memory file it appends a `read` or `write` event. A write also refreshes the cache
 and may hand the session one advisory note: for a file NEW to the cache, the existing
@@ -67,13 +68,17 @@ def _maybe_memory(raw: str) -> bool:
 def main(t0: float | None = None) -> int:
     t0 = time.perf_counter() if t0 is None else t0
     raw = sys.stdin.read()
+    if sys.platform == "win32":
+        from claude_hybrid_memory._windows import slashes
+
+        raw = slashes(raw)
     # Memory is reached either directly or through a silo symlink under projects/.
     if not _maybe_memory(raw):
         return 0
     import json
 
     data = json.loads(raw)
-    if data.get("tool_name") == "Bash":
+    if data.get("tool_name") in ("Bash", "PowerShell"):
         return _bash(data, t0)
     event = TOOLS.get(data.get("tool_name", ""))
     path = (data.get("tool_input") or {}).get("file_path") or ""
@@ -150,6 +155,7 @@ def _bash(data: dict, t0: float) -> int:
 
     store = Path(os.path.realpath(STORE))
     cmd = (data.get("tool_input") or {}).get("command") or ""
+    tool = data["tool_name"]
     found = bash_events(cmd, data.get("cwd", ""), store)
     for event, rel in found[:MAX_BASH_EVENTS]:
         events.append(
@@ -157,7 +163,7 @@ def _bash(data: dict, t0: float) -> int:
             {
                 "event": event,
                 "path": rel,
-                "tool": "Bash",
+                "tool": tool,
                 "session": data.get("session_id", ""),
                 "cwd": data.get("cwd", ""),
                 "ms": round((time.perf_counter() - t0) * 1000, 1),
@@ -178,8 +184,8 @@ def bash_events(cmd: str, cwd: str, store: Path) -> list[tuple[str, str]]:
     for tok in re.findall(r"""[^\s'"`;|&()<>=,]+""", cmd):
         if any(c in tok for c in "*?["):
             continue
-        t = re.sub(r"^(?:~|\$HOME|\$\{HOME\})(?=/)", home, tok)
-        if not t.startswith("/"):
+        t = re.sub(r"^(?:~|\$HOME|\$\{HOME\}|(?i:\$env:USERPROFILE))(?=/)", home, tok)
+        if not os.path.isabs(t):
             if t.endswith(".md"):
                 rel_md.append(t)
             continue
@@ -203,7 +209,8 @@ def bash_events(cmd: str, cwd: str, store: Path) -> list[tuple[str, str]]:
     quiet = re.sub(r"\d?>&?\s*/dev/null|\d?>&\d", "", cmd)
     writes = re.search(
         r"\bsed\s+(?:-\w+\s+)*-i|>|\bwrite_text\b|\bwrite_bytes\b|\btee\b|"
-        r"\bmv\b|\brm\b|\bcp\b|\btouch\b|open\([^)]*['\"][wa]",
+        r"\bmv\b|\brm\b|\bcp\b|\btouch\b|open\([^)]*['\"][wa]|"
+        r"(?i:\b(?:Set|Add)-Content\b|\bOut-File\b|\b(?:Move|Copy|Remove)-Item\b)",
         quiet,
     )
     out: dict[str, str] = {}
@@ -212,7 +219,7 @@ def bash_events(cmd: str, cwd: str, store: Path) -> list[tuple[str, str]]:
         rel = f.relative_to(store)
         if rel.parts and rel.parts[0] not in SKIP:
             out.setdefault(str(rel), "write" if writes and _changed(f, now) else "read")
-    if not out and re.search(r"\b(?:rg|grep|find|ls|bfs)\b", cmd):
+    if not out and re.search(r"\b(?:rg|grep|find|ls|bfs|Select-String|Get-ChildItem)\b", cmd):
         for d in dirs:
             rel = d.relative_to(store)
             if not rel.parts or rel.parts[0] not in SKIP:

@@ -52,7 +52,7 @@ RETIRED_SKILLS = ("memory-refine",)  # folded into memory-retro, 2026-12-08
 # the two together), and what the pre-plugin settings.json entries ran.
 HOOKS = {
     "SessionStart": ("startup|resume|clear|compact", "session-start"),
-    "PostToolUse": ("Read|Write|Edit|Bash", "post-tool"),
+    "PostToolUse": ("Read|Write|Edit|Bash|PowerShell", "post-tool"),
     "SessionEnd": (None, "session-end"),
 }
 
@@ -419,10 +419,12 @@ CHECK_SESSION = "mem-install-check"
 
 
 def _hook(mem: str, name: str, payload: dict, env: dict) -> tuple[int, str, float]:
+    # Windows cannot exec a #!/bin/sh file; bin/mem started us from Git Bash, so `sh` is on PATH
+    sh = [shutil.which("sh") or "sh"] if os.name == "nt" else []
     t0 = time.perf_counter()
     try:
         p = subprocess.run(
-            [mem, "hook", name],
+            [*sh, mem, "hook", name],
             input=json.dumps(payload),
             capture_output=True,
             text=True,

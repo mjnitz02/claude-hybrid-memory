@@ -4,11 +4,13 @@ call), so what it imports is a budget, not a style preference."""
 from __future__ import annotations
 
 import json
+import os
 import statistics
 import subprocess
 import sys
 import time
 
+import pytest
 from conftest import Fixture, hook_cmd, run
 
 PROBE = """
@@ -16,7 +18,8 @@ import sys
 from claude_hybrid_memory import cli
 cli._hook(["session-start"])
 print(__import__("json").dumps(sorted(m for m in sys.modules
-      if m.startswith("claude_hybrid_memory") or m in ("argparse", "subprocess", "dataclasses",
+      if m.startswith("claude_hybrid_memory") and not m.endswith("._windows")
+      or m in ("argparse", "subprocess", "dataclasses",
                                                        "yaml", "sqlite3"))))
 """
 
@@ -33,6 +36,7 @@ def test_hook_path_imports_nothing_it_does_not_need(fx: Fixture):
     ]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the budget is for POSIX process start")
 def test_hook_wall_time(fx: Fixture):
     # Generous on purpose: the plan's budget is 50 ms p95 under uv; this guards against a
     # regression of a different order (an import that costs hundreds of ms), not jitter.
@@ -51,7 +55,8 @@ from claude_hybrid_memory import cli
 sys.stdin = io.StringIO(json.dumps({"tool_name": "Read", "tool_input": {"file_path": sys.argv[1]}}))
 cli._hook(["post-tool"])
 print(json.dumps(sorted(m for m in sys.modules
-      if m.startswith("claude_hybrid_memory") or m in ("argparse", "subprocess", "dataclasses",
+      if m.startswith("claude_hybrid_memory") and not m.endswith("._windows")
+      or m in ("argparse", "subprocess", "dataclasses",
                                                        "yaml", "sqlite3"))))
 """
 

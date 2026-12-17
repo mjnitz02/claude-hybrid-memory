@@ -145,6 +145,7 @@ class Fixture:
         e = dict(os.environ)
         e.update(
             HOME=str(self.home),
+            USERPROFILE=str(self.home),  # what Path.home() reads on Windows
             CLAUDE_MEMORY_STORE=str(self.store),
             CLAUDE_PROJECTS_DIR=str(self.projects),
             CLAUDE_PROJECT_DIR=str(cwd or self.repo),

@@ -16,7 +16,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Read|Write|Edit|Bash",
+        "matcher": "Read|Write|Edit|Bash|PowerShell",
         "hooks": [
           {
             "type": "command",

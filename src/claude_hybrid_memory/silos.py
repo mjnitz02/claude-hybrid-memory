@@ -26,12 +26,14 @@ def silo_workdir(silo: str) -> Path | None:
     A name the harness truncated (past 200 characters, plus a hash) cannot be walked back
     and also returns None.
     """
-    if not silo.startswith("-"):
+    drive = re.match(r"([A-Za-z])--", silo)  # Windows: C:\Users is `C--Users`
+    if not (silo.startswith("-") or drive):
         return None
+    cur = Path(f"{drive[1]}:/" if drive else "/")
+    silo = silo[1:] if drive else silo
     tokens = [t for t in silo.replace("_", "-").split("-") if t]
     if not tokens:
         return None
-    cur = Path("/")
     i = 0
     while i < len(tokens):
         try:

@@ -7,6 +7,7 @@ shape, from the schema it is handed, and logs its argv so the isolation flags ar
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -21,7 +22,8 @@ import json, os, sys
 args = sys.argv[1:]
 schema = json.loads(args[args.index("--json-schema") + 1])
 data = sys.stdin.read()
-with open(os.environ["FAKE_LOG"], "a") as f:
+# a file per process: calls run in parallel, and appends to a shared one can be lost on Windows
+with open(f"{os.environ['FAKE_LOG']}.{os.getpid()}", "a") as f:
     f.write(json.dumps({"argv": args, "cwd": os.getcwd(), "ls": os.listdir(".")}) + "\n")
 if "FAIL-ALWAYS" in data:
     print("not json"); sys.exit(1)
@@ -154,6 +156,8 @@ def fake(tmp_path: Path, monkeypatch) -> Path:
     bin_ = tmp_path / "fake-claude"
     bin_.write_text(f"#!{sys.executable}\n" + FAKE)
     bin_.chmod(0o755)
+    if os.name == "nt":  # no shebangs there; summarize finds the .cmd by PATHEXT
+        bin_.with_suffix(".cmd").write_text(f'@"{sys.executable}" "%~dp0fake-claude" %*\n')
     log = tmp_path / "fake.log"
     monkeypatch.setenv(summarize.RUNNER_ENV, str(bin_))
     monkeypatch.setenv("FAKE_LOG", str(log))
@@ -162,7 +166,8 @@ def fake(tmp_path: Path, monkeypatch) -> Path:
 
 
 def calls(log: Path) -> list[dict]:
-    return [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
+    logs = log.parent.glob(f"{log.name}.*")
+    return [json.loads(x) for f in logs for x in f.read_text().splitlines()]
 
 
 def jobs(fx: Fixture) -> list[summarize.Job]:
