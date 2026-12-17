@@ -2,7 +2,7 @@
 # this file unchanged. `task hooks` installs them; `task pre-commit` runs them over
 # everything, and CI runs that through `task check`. The local hooks run through uv,
 # so ruff, ty, jscpd and pytest are the versions in uv.lock.
-default_install_hook_types: [pre-commit, pre-push]
+default_install_hook_types: [pre-commit]
 
 repos:
   # prek runs these with its own built-in Rust implementations rather than
