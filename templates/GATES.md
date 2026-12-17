@@ -10,5 +10,5 @@ The test is **irreversibility, not importance.** Writing to a production box, co
 credentials, overwriting the only copy of something, publishing something private. If the cost of
 getting it wrong is wasted time rather than lost or exposed data, it belongs to its cluster.
 
-- **<the rule, in the imperative>** <why it is irreversible, and what to do instead.>
-  → `<territory that owns it>`
+One bullet per gate: the rule in bold, as an imperative; why breaking it cannot be undone and what
+to do instead; then an arrow to the territory that owns it.

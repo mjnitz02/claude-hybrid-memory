@@ -27,6 +27,7 @@ from pathlib import Path
 from claude_hybrid_memory import storegit
 from claude_hybrid_memory.findings import ERROR, INFO, WARN, Finding
 from claude_hybrid_memory.migrate import plan as P
+from claude_hybrid_memory.spec import WIKILINK_RE
 
 SKIP_PROSE = ("RETRO.md", "ALWAYS.md")
 
@@ -628,20 +629,36 @@ def _sub_supersedes(text: str, pat: re.Pattern, repl) -> str:
     return "\n".join(lines) + text[end:]
 
 
-def _retire_refs(ar: Archive, tdir: Path, leaving: set[Path]) -> None:
-    """For every file staying behind: `[[slug]]` into an archived file becomes its archive
-    path (as `migrate apply` does), and `container/slug` in `supersedes:` follows it."""
+def _retire_refs(ar: Archive, root: Path, leaving: set[Path]) -> None:
+    """For every file staying behind: a wikilink into an archived file becomes its archive
+    path (as `migrate apply` does), and `container/slug` in `supersedes:` follows it.
+
+    A link that some memory staying behind still answers is left alone. Archiving the stub a
+    write to a moved memory's old path left used to point every `[[slug]]` at the stub's
+    archive copy, though they all meant the memory that had moved."""
     if not ar.files:  # an emptied territory: an empty alternation would match everywhere
         return
-    gone = {f.stem: f"archive/{ar.group}/{f.name}" for _, f in ar.files}
+    from claude_hybrid_memory import chains
+    from claude_hybrid_memory.audit.relations import store_graph
+
+    tdir = root / "territories"
+    nodes = [n for n in store_graph(root).nodes.values() if n.area != "archive"]
+    out = {str(f.relative_to(root)) for f in leaving}
+    stay = [n for n in nodes if n.path not in out]
+    going = [n for n in nodes if n.path in out]
+
+    def retire(m: re.Match) -> str:
+        ref = m.group(1).partition("|")[0].strip()
+        hits = [] if chains.lookup(stay, ref) else chains.lookup(going, ref)
+        return f"`archive/{ar.group}/{Path(hits[0].path).name}`" if len(hits) == 1 else m.group(0)
+
     sup = {f"{src}/{f.stem}": f"archive/{ar.group}/{f.stem}" for src, f in ar.files}
     sup_tok = re.compile(rf"(?<![\w.-])(?:{'|'.join(map(re.escape, sup))})(?![\w-])")
     for p in sorted(tdir.rglob("*.md")):
         if p in leaving:
             continue
         text = _text(ar, p)
-        for slug, rel in gone.items():
-            text = text.replace(f"[[{slug}]]", f"`{rel}`")
+        text = WIKILINK_RE.sub(retire, text)
         text = _sub_supersedes(text, sup_tok, lambda m: sup[m.group(0)])
         if text != _text(ar, p):
             ar.edits[p] = text
@@ -775,7 +792,7 @@ def plan_archive(
                 for s in sorted(legacy.iterdir())
                 if (s / "memory").is_symlink() and Path(os.path.realpath(s / "memory")) == target
             ]
-    _retire_refs(ar, tdir, leaving)
+    _retire_refs(ar, root, leaving)
     if not ar.territory:
         for src in {s for s, _ in ar.files}:
             left = [

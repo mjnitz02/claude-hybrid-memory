@@ -27,6 +27,7 @@ feedback against manufactured insight.
 | `superseded-still-indexed` | a hand-written index still routing to the old word |
 | `stale`, `stale-live` | memories past their window: INFO counts, not work (see *Verify-on-use* below). Never a `tier: record` |
 | `obsolete-field` | a retired `verify:`/`expect:`/`unrunnable:` field; `mem fix --write` strips it |
+| `template-placeholder` | a line of `MACHINE.md`, `GATES.md` or `ROUTER.md` still as the template had it |
 | `budget-high`, `standing-cap` | an always-loaded layer near the hook's truncation limit, or past its file-count cap |
 | `silo-workdir-gone` | memory for a directory that no longer exists |
 | `silo-mixed-state` | a slug living in two homes |

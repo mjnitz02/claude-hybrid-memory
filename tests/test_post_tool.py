@@ -284,3 +284,30 @@ def test_powershell_commands_are_logged_like_bash_ones(fx: Fixture):
         ("write", f"{KIT}/kit-sync-v1.md", "PowerShell"),
         ("search", "territories", "PowerShell"),
     ]
+
+
+def test_a_bash_append_to_a_moved_memorys_old_path_says_where_it_went(fx: Fixture):
+    """Real on the work Mac, 2026-12-10: a session remembered the path from before a `mem mv`
+    and appended to it, leaving a one-line file only a later audit noticed."""
+    old = fx.store / KIT / "kit-sync-design.md"
+    old.rename(fx.store / "territories/home/lab/kit-sync-design.md")
+    old.write_text("text\n")
+    cmd = f"echo text >> ~/.claude/memory/{KIT}/kit-sync-design.md"
+    rc, out = bash(fx, cmd)
+    note = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+    assert rc == 0 and f"`{KIT}/kit-sync-design.md` has no frontmatter" in note
+    assert str(fx.store / "territories/home/lab/kit-sync-design.md") in note
+
+    # no file of that name elsewhere: nothing to point at, so it names the two ways out
+    (fx.store / KIT / "brand-new.md").write_text("text\n")
+    _, out = bash(fx, f"echo text > ~/.claude/memory/{KIT}/brand-new.md")
+    assert "`mem new`" in out and "`mem find brand new`" in out
+
+
+def test_a_bash_write_that_leaves_a_memory_whole_stays_silent(fx: Fixture):
+    f = fx.store / KIT / "kit-sync-design.md"
+    f.write_text(f.read_text() + "\nmore\n")
+    assert bash(fx, f"echo more >> ~/.claude/memory/{KIT}/kit-sync-design.md") == (0, "")
+    index = fx.store / KIT / "MEMORY.md"  # an index needs no frontmatter to be one
+    index.write_text("# console/kit\n")
+    assert bash(fx, f"echo x > ~/.claude/memory/{KIT}/MEMORY.md") == (0, "")

@@ -3,14 +3,31 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from claude_hybrid_memory.spec import SLUG_RE, STATUS_VOLATILITY, WIKILINK_RE
 
-STORE = Path.home() / ".claude" / "memory"
-LEGACY = Path.home() / ".claude" / "projects"
+# The same variables the hooks read (hooks/post_tool.py, session_start.py, session_end.py). Until
+# 2026-12-17 only the hooks did, so a scratch run that set them still aimed the CLI at the live
+# store, `--write` included.
+HOME_STORE = Path.home() / ".claude" / "memory"
+STORE = Path(os.environ.get("CLAUDE_MEMORY_STORE", HOME_STORE))
+LEGACY = Path(os.environ.get("CLAUDE_PROJECTS_DIR", Path.home() / ".claude" / "projects"))
+
+
+def mismatched_projects(root: Path, legacy: Path) -> bool:
+    """Whether linking would symlink a real silo at a scratch store: `root` is not the usual
+    store, but `legacy` is the usual projects dir and nobody said so. It is the one way an eval
+    under `--root` wrote outside it (2026-11-04). A store that really does live elsewhere sets
+    both variables."""
+    if legacy.resolve() != LEGACY.resolve():
+        return False
+    if root.resolve() != STORE.resolve():
+        return True
+    return STORE.resolve() != HOME_STORE.resolve() and "CLAUDE_PROJECTS_DIR" not in os.environ
 
 
 @dataclass

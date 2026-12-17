@@ -39,7 +39,9 @@ territory's index. That is the backstop for a session that followed the harness'
 recipe instead of `mem new`: the new memory gets its index line from its description, and a
 pointer hand-added inside the rendered block is replaced rather than left for the next render
 to erase. Bash writes are only logged, since a command's write is a guess and a rewrite or
-render run on a guess could land mid-edit.
+render run on a guess could land mid-edit. The one thing said about a Bash write is when it leaves
+a territory file with no frontmatter (`_stub`): that is what appending to a moved memory's old
+path does, and until 2026-12-17 only a later `mem audit` noticed.
 """
 
 from __future__ import annotations
@@ -88,16 +90,7 @@ def main(t0: float | None = None) -> int:
     real = Path(os.path.realpath(path))
     if store not in real.parents:
         if event == "write" and (note := _stray(Path(path), real)):
-            print(
-                json.dumps(
-                    {
-                        "hookSpecificOutput": {
-                            "hookEventName": "PostToolUse",
-                            "additionalContext": note,
-                        }
-                    }
-                )
-            )
+            _say(note)
         return 0
     rel = real.relative_to(store)
     if rel.parts[0] in SKIP:
@@ -122,12 +115,18 @@ def main(t0: float | None = None) -> int:
         },
     )
     if hint:
-        print(
-            json.dumps(
-                {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": hint}}
-            )
-        )
+        _say(hint)
     return 0
+
+
+def _say(note: str) -> None:
+    import json
+
+    print(
+        json.dumps(
+            {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": note}}
+        )
+    )
 
 
 def _stray(path: Path, real: Path) -> str:
@@ -169,7 +168,35 @@ def _bash(data: dict, t0: float) -> int:
                 "ms": round((time.perf_counter() - t0) * 1000, 1),
             },
         )
+    notes = [n for event, rel in found if event == "write" and (n := _stub(store, rel))]
+    if notes:
+        _say("\n\n".join(notes))
     return 0
+
+
+def _stub(store: Path, rel: str) -> str:
+    """The note for a territory file a Bash write left without frontmatter. Nothing indexes or
+    routes to such a file, and one at a moved memory's old path also makes its slug ambiguous."""
+    f = store / rel
+    if not rel.startswith("territories/") or f.name in ("MEMORY.md", "EXPORTS.md"):
+        return ""
+    try:
+        if f.read_text(encoding="utf-8", errors="replace").startswith("---"):
+            return ""
+    except OSError:  # an `rm`, or the source of a `mv`
+        return ""
+    said = f"**`{rel}` has no frontmatter**, so it is a stray file, not a memory. "
+    twins = sorted(p for p in (store / "territories").rglob(f.name) if p != f)
+    if twins:
+        where = ", ".join(f"`{p}`" for p in twins)
+        return said + (
+            f"`{f.stem}` already lives at {where}; it was probably moved there after you last "
+            "saw this path. Put what you wrote in that file with Edit, then delete this one."
+        )
+    return said + (
+        "If it is a new memory, delete it and write it with `mem new`; if you meant an "
+        f"existing one, `mem find {f.stem.replace('-', ' ')}` finds where it lives."
+    )
 
 
 def bash_events(cmd: str, cwd: str, store: Path) -> list[tuple[str, str]]:

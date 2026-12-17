@@ -3,6 +3,7 @@ output measured against the harness limit that once kept the layer out of contex
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from claude_hybrid_memory.findings import ERROR, INFO, WARN, Finding
@@ -27,6 +28,47 @@ ALWAYS_LOADED_TOKEN_WARN = int(session_start.MAX_CHARS / 4 * 0.83)  # 6640
 # what was being dropped was the tail of ROUTER.md -- the exports, i.e. the gates.
 ALWAYS_LOADED_TOKEN_CLIFF = session_start.MAX_CHARS // 4  # 8000
 
+LAYER_FILES = ("MACHINE.md", "GATES.md", "ROUTER.md")
+# The example rule templates/GATES.md carried until 2026-12-17. Stores set up before then may
+# still hold it, and the template no longer has the lines to compare with.
+OLD_PLACEHOLDERS = frozenset(
+    {
+        "- **<the rule, in the imperative>** <why it is irreversible, and what to do instead.>",
+        "→ `<territory that owns it>`",
+    }
+)
+
+
+def check_templates(root: Path) -> list[Finding]:
+    """Template lines nobody filled in, which every session then loads as if they were rules.
+
+    Compared with the shipped template line for line rather than by looking for `<...>`, which
+    real rules are full of (`mem link -t <territory>`)."""
+    from claude_hybrid_memory.install import REPO
+
+    out = []
+    for name in LAYER_FILES:
+        p, template = root / name, REPO / "templates" / name
+        if not p.is_file():
+            continue
+        blank = set(OLD_PLACEHOLDERS) if name == "GATES.md" else set()
+        if template.is_file():
+            lines = template.read_text(encoding="utf-8").splitlines()
+            blank |= {ln.strip() for ln in lines if re.search(r"<[^<>]+>", ln)}
+        text = p.read_text(encoding="utf-8", errors="replace")
+        left = [ln.strip() for ln in text.splitlines() if ln.strip() in blank]
+        if left:
+            out.append(
+                Finding(
+                    WARN,
+                    "template-placeholder",
+                    str(p),
+                    f"{len(left)} template line(s) never filled in, loaded into every session; "
+                    f"fill in or delete each, starting with: {left[0]}",
+                )
+            )
+    return out
+
 
 def check_budget(root: Path, mems: list[Memory]) -> list[Finding]:
     """Measure what the SessionStart hook actually injects, not what is on disk.
@@ -43,7 +85,7 @@ def check_budget(root: Path, mems: list[Memory]) -> list[Finding]:
     always = []
     # Must match session_start.py's own set, or the budget measures the wrong layer. GATES.md
     # joined it on 2026-10-02 and was briefly missing here, which under-reported by ~1k chars.
-    for rel in ("MACHINE.md", "GATES.md", "ROUTER.md"):
+    for rel in LAYER_FILES:
         p = root / rel
         if p.is_file():
             always.append((rel, p.read_text(encoding="utf-8", errors="replace")))
@@ -90,6 +132,7 @@ def check_budget(root: Path, mems: list[Memory]) -> list[Finding]:
             )
         )
     out += check_delivery(root)
+    out += check_templates(root)
     if len(standing_files) > STANDING_CAP:
         out.append(
             Finding(

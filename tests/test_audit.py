@@ -293,3 +293,26 @@ def test_a_retro_split_decline_asks_to_move_onto_the_file(fx: Fixture):
     _big(t, "kit-declined", 14, 'splittable: "no until 20 KB: one argument"\n')
     mems, _ = scanned(fx)
     assert not [x for x in audit.check_split(mems, Counter(), fx.store) if x.path == str(p)]
+
+
+def test_unfilled_template_lines_in_the_loaded_layer_are_a_warning(fx: Fixture):
+    from claude_hybrid_memory.audit.budget import check_templates
+    from claude_hybrid_memory.install import REPO
+
+    assert check_templates(fx.store) == []
+    for name in ("MACHINE.md", "GATES.md", "ROUTER.md"):
+        (fx.store / name).write_bytes((REPO / "templates" / name).read_bytes())
+    got = check_templates(fx.store)
+    # the shipped GATES.md has no example rule any more, so a fresh copy is already clean
+    assert [Path(f.path).name for f in got] == ["MACHINE.md", "ROUTER.md"]
+    assert {f.level for f in got} == {"warn"}
+
+    # a store set up before that still holds the example, and real rules do use <...>
+    (fx.store / "MACHINE.md").write_text("- Run `sudo -A <cmd>` with the dialog.\n")
+    (fx.store / "ROUTER.md").write_text("# MEMORY ROUTER\n")
+    (fx.store / "GATES.md").write_text(
+        "# GATES\n\n- **<the rule, in the imperative>** <why it is irreversible, and what to do "
+        "instead.>\n  → `<territory that owns it>`\n"
+    )
+    [f] = check_templates(fx.store)
+    assert f.path.endswith("GATES.md") and f.message.startswith("2 template line(s)")

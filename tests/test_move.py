@@ -361,3 +361,26 @@ def test_archive_refuses_and_warns(store: Fixture):
     )
     assert rc == 0 and "would archive to archive/console-kit" in out
     assert (fx.store / "territories/console/kit/MEMORY.md").is_file()
+
+
+def test_archiving_a_stub_leaves_links_to_the_memory_that_moved(store: Fixture):
+    """The second half of the stub defect: links meant the surviving file, and archiving the
+    stub by its full path pointed them all at the stub's archive copy."""
+    fx = store
+    notes = fx.store / "territories/home/lab/lab-sync-notes.md"
+    notes.write_text(
+        notes.read_text()
+        + "Plan: [[lab-backup-plan]]. Stub: [[home/lab/lab-backup-plan]]. "
+        + "Gone: [[kit-sync-v1|the first cut]].\n"
+    )
+    git(fx.store, "commit", "-qam", "links")
+    move.apply_files(fx.store, fx.projects, planned(fx, ["lab-backup-plan"], "console/kit"))
+    (fx.store / "territories/home/lab/lab-backup-plan.md").write_text("text\n")
+    archived(fx, ["home/lab/lab-backup-plan"], why="a stub")
+    text = notes.read_text()
+    assert "Plan: [[lab-backup-plan]]." in text  # the moved memory still answers this
+    assert "Stub: `archive/home-lab/lab-backup-plan.md`." in text  # this named the stub itself
+
+    # nothing else has this slug, so its link retires with it, alias or not
+    archived(fx, ["kit-sync-v1"], why="replaced")
+    assert "Gone: `archive/console-kit/kit-sync-v1.md`." in notes.read_text()
