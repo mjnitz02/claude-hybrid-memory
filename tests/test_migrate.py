@@ -22,7 +22,8 @@ import json, os, sys
 args = sys.argv[1:]
 schema = json.loads(args[args.index("--json-schema") + 1])
 data = sys.stdin.read()
-with open(os.environ["FAKE_LOG"], "a") as f:
+# a file per process: calls run in parallel, and appends to a shared one can be lost on Windows
+with open(f"{os.environ['FAKE_LOG']}.{os.getpid()}", "a") as f:
     f.write(json.dumps({"argv": args, "cwd": os.getcwd(), "ls": os.listdir(".")}) + "\n")
 if "FAIL-ALWAYS" in data:
     print("not json"); sys.exit(1)
@@ -165,7 +166,8 @@ def fake(tmp_path: Path, monkeypatch) -> Path:
 
 
 def calls(log: Path) -> list[dict]:
-    return [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
+    logs = log.parent.glob(f"{log.name}.*")
+    return [json.loads(x) for f in logs for x in f.read_text().splitlines()]
 
 
 def jobs(fx: Fixture) -> list[summarize.Job]:

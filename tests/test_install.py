@@ -185,7 +185,10 @@ def test_a_link_to_a_retired_skill_is_removed(home: Path):
     plugin(home)
     link = home / ".claude" / "skills" / install.RETIRED_SKILLS[0]
     link.parent.mkdir(parents=True)
-    link.symlink_to(REPO / "skills" / install.RETIRED_SKILLS[0])
+    gone = home / "old-repo" / "skills" / link.name
+    gone.mkdir(parents=True)
+    link.symlink_to(gone)
+    gone.rmdir()
     assert not (REPO / "skills" / install.RETIRED_SKILLS[0]).exists()
     f = do(home)
     assert any(x.code == "install-legacy-skill" and "retired" in x.message for x in f)
