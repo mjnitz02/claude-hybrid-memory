@@ -195,7 +195,10 @@ def test_a_silo_whose_territory_was_renamed_is_an_error(fx: Fixture):
     # so the audit used to say nothing.
     silo = fx.projects / "-Users-nobody-renamed-repo"
     silo.mkdir()
-    (silo / "memory").symlink_to(fx.store / "territories" / "home" / "gone")
+    gone = fx.store / "territories" / "home" / "gone"
+    gone.mkdir()
+    (silo / "memory").symlink_to(gone)
+    gone.rmdir()
     by = {x.code: x for x in audit.check_silos(fx.projects, fx.store)}
     assert by["silo-dangling"].level == "error" and by["silo-dangling"].path == silo.name
 

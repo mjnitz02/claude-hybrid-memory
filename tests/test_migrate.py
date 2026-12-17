@@ -7,6 +7,7 @@ shape, from the schema it is handed, and logs its argv so the isolation flags ar
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -154,6 +155,8 @@ def fake(tmp_path: Path, monkeypatch) -> Path:
     bin_ = tmp_path / "fake-claude"
     bin_.write_text(f"#!{sys.executable}\n" + FAKE)
     bin_.chmod(0o755)
+    if os.name == "nt":  # no shebangs there; summarize finds the .cmd by PATHEXT
+        bin_.with_suffix(".cmd").write_text(f'@"{sys.executable}" "%~dp0fake-claude" %*\n')
     log = tmp_path / "fake.log"
     monkeypatch.setenv(summarize.RUNNER_ENV, str(bin_))
     monkeypatch.setenv("FAKE_LOG", str(log))

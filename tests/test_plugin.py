@@ -11,6 +11,7 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
 from conftest import REPO
 
 from claude_hybrid_memory import install
@@ -52,6 +53,10 @@ def test_no_directory_a_plugin_would_misread():
     assert os.access(REPO / "bin" / "mem", os.X_OK)
 
 
+# Windows cannot exec these fakes; there, CI runs the real bin/mem through Git Bash instead.
+needs_shebang = pytest.mark.skipif(os.name == "nt", reason="runs a #!/bin/sh file directly")
+
+
 def shim_without_uv(tmp_path: Path) -> Path:
     """A copy of the plugin's shim on a box with no uv anywhere it looks."""
     root = tmp_path / "plugin"
@@ -67,6 +72,7 @@ def shim_without_uv(tmp_path: Path) -> Path:
     return f
 
 
+@needs_shebang
 def test_shim_without_uv_fails_open_and_says_why(tmp_path: Path):
     f = shim_without_uv(tmp_path)
     env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "XDG_CACHE_HOME": str(tmp_path / "c")}
@@ -83,6 +89,7 @@ def test_shim_without_uv_fails_open_and_says_why(tmp_path: Path):
     assert p.returncode == 127 and "needs uv" in p.stderr
 
 
+@needs_shebang
 def test_shim_fast_path_runs_the_stamped_venv(tmp_path: Path):
     # a venv stamped for this root is exec'd directly, with no uv involved
     f = shim_without_uv(tmp_path)

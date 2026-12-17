@@ -53,6 +53,12 @@ It does not edit `MACHINE.md` (it warns when it has just copied the template), a
 not do steps 4 and 5. Finish with `mem audit`. The manual steps stay documented below;
 they are what `mem install` does, or what the plugin provides.
 
+**On Windows** it needs Git for Windows, since Claude Code runs the hooks through Git Bash.
+The code is written for POSIX; `_windows.py` translates at the edge (paths print with `/`, a
+silo's link is a directory junction, which needs no admin rights), and `bin/mem` turns on
+Python's UTF-8 mode. Not covered: PowerShell commands are not logged as memory reads, and a
+silo named for a network or WSL share does not resolve to its directory.
+
 ## The plugin
 
 The repo is both the plugin and its own marketplace (`.claude-plugin/plugin.json` and

@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 
 from conftest import Fixture
-from test_plugin import shim_without_uv
+from test_plugin import needs_shebang, shim_without_uv
 
 from claude_hybrid_memory._windows import slashes
 from claude_hybrid_memory.hooks import post_tool
@@ -34,6 +34,7 @@ def test_the_prefilter_sees_a_backslashed_store_path():
     assert post_tool._maybe_memory(slashes(raw))
 
 
+@needs_shebang
 def test_the_shim_runs_a_windows_venv_in_utf8(tmp_path: Path):
     f = shim_without_uv(tmp_path)
     root = f.parent.parent.resolve()

@@ -17,6 +17,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import time
@@ -162,8 +163,9 @@ def validate(obj, schema: dict, where: str = "$") -> list[str]:
 
 
 def command(job: Job, model: str) -> list[str]:
+    runner = os.environ.get(RUNNER_ENV, "claude")
     return [
-        os.environ.get(RUNNER_ENV, "claude"),
+        shutil.which(runner) or runner,  # on Windows it may be an npm claude.cmd
         "-p",
         "--model",
         model,
@@ -171,7 +173,8 @@ def command(job: Job, model: str) -> list[str]:
         "--system-prompt-file",
         str(job.directive),
         "--json-schema",
-        job.schema.read_text(encoding="utf-8"),
+        # one line: cmd.exe cuts an argument at its first newline
+        json.dumps(json.loads(job.schema.read_text(encoding="utf-8"))),
     ]
 
 

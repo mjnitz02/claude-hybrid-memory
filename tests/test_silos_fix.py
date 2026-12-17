@@ -227,7 +227,10 @@ def test_link_names_the_silo_the_harness_reads(fx: Fixture, tmp_path: Path):
 def test_link_repoints_a_silo_whose_territory_is_gone(fx: Fixture):
     silo = fx.projects / silo_name(str(fx.elsewhere))
     silo.mkdir(parents=True, exist_ok=True)
-    (silo / "memory").symlink_to(fx.store / "territories" / "home" / "gone")
+    gone = fx.store / "territories" / "home" / "gone"
+    gone.mkdir()
+    (silo / "memory").symlink_to(gone)
+    gone.rmdir()
     f = do_link(fx.store, fx.projects, "home/lab", fx.elsewhere, write=True)
     assert [x.code for x in f] == ["link-done", "link-members"]
     assert (silo / "memory" / "MEMORY.md").is_file()
