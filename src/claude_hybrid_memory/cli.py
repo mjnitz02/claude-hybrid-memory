@@ -92,7 +92,14 @@ def _run(argv: list[str]) -> int:
     from pathlib import Path
 
     from claude_hybrid_memory.findings import report
-    from claude_hybrid_memory.store import LEGACY, STORE, Memory, scan_legacy, scan_store
+    from claude_hybrid_memory.store import (
+        LEGACY,
+        STORE,
+        Memory,
+        mismatched_projects,
+        scan_legacy,
+        scan_store,
+    )
 
     if not argv or argv[0] not in AUDIT_COMMANDS:
         print(
@@ -201,12 +208,11 @@ def _run(argv: list[str]) -> int:
         if not a.territory:
             print("link requires --territory", file=sys.stderr)
             return 2
-        if a.root.resolve() != STORE.resolve() and a.legacy.resolve() == LEGACY.resolve():
-            # A scratch store with the real projects dir would symlink a real silo at the
-            # scratch copy: the one way an eval under --root wrote outside it (2026-11-04).
+        if mismatched_projects(a.root, a.legacy):
             print(
-                f"refused: --root is {a.root} but --legacy is the real {LEGACY}; pass "
-                "--legacy too, so the link lands beside the store it points at",
+                f"refused: the store is {a.root} but the projects dir is the real {LEGACY}; "
+                "pass --legacy too (or set CLAUDE_PROJECTS_DIR), so the link lands beside the "
+                "store it points at",
                 file=sys.stderr,
             )
             return 2

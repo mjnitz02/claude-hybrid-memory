@@ -5,12 +5,14 @@ no-territory hook naming the command to run. Synthetic fixtures throughout."""
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 from conftest import Fixture, mem_cmd, run
 
 from claude_hybrid_memory import storegit
 from claude_hybrid_memory.cli import _hoist
+from claude_hybrid_memory.harness import silo_name
 from claude_hybrid_memory.hooks.session_start import guess_territory
 
 
@@ -328,3 +330,34 @@ def test_audit_changed_reports_only_uncommitted_files(fx: Fixture):
     rc, out, _ = run(mem_cmd("audit", "--changed", "--json"), fx.env())
     paths = {f["path"] for f in json.loads(out)}
     assert paths == {str(p)}
+
+
+def test_the_cli_uses_the_store_the_hooks_use(fx: Fixture, tmp_path: Path):
+    """A scratch run that set only the hooks' variables aimed `mem ... --write` at the live
+    store (2026-12-17). Here HOME still holds the "real" store, and must not change."""
+    import shutil
+
+    scratch = tmp_path / "scratch"
+    shutil.copytree(fx.store, scratch)
+    real = {p: p.read_bytes() for p in fx.store.rglob("*.md")}
+    env = {**fx.env(), "CLAUDE_MEMORY_STORE": str(scratch)}
+    p = subprocess.run(
+        mem_cmd("new", "env-probe", "-t", "home/lab", "-d", "x", "-v", "live"),
+        input="Body.\n",
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert p.returncode == 0, p.stderr
+    assert (scratch / "territories/home/lab/env-probe.md").is_file()
+    assert {p: p.read_bytes() for p in fx.store.rglob("*.md")} == real
+
+    # a scratch store on its own must not link the real silos to itself
+    del env["CLAUDE_PROJECTS_DIR"]
+    for cmd in (
+        mem_cmd("link", "-t", "home/lab", "--write"),
+        mem_cmd("new-territory", "home/probe", "-d", "x", "--link"),
+    ):
+        rc, _, err = run(cmd, env, cwd=fx.elsewhere)
+        assert rc == 2 and "CLAUDE_PROJECTS_DIR" in err
+    assert not (fx.projects / silo_name(str(fx.elsewhere))).exists()

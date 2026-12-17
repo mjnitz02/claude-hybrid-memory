@@ -104,7 +104,7 @@ def main(argv: list[str]) -> int:
     import argparse
     import sys
 
-    from claude_hybrid_memory.store import LEGACY, STORE
+    from claude_hybrid_memory.store import LEGACY, STORE, mismatched_projects
 
     ap = argparse.ArgumentParser(
         prog="mem new-territory",
@@ -141,11 +141,10 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--legacy", type=Path, default=LEGACY, help="legacy projects dir")
     a = ap.parse_args(argv)
 
-    if a.link and a.root.resolve() != STORE.resolve() and a.legacy.resolve() == LEGACY.resolve():
-        # The same guard as `mem link`: a scratch store must not symlink a real silo.
+    if a.link and mismatched_projects(a.root, a.legacy):
         print(
-            f"mem new-territory: --root is {a.root} but --legacy is the real {LEGACY}; "
-            "pass --legacy too",
+            f"mem new-territory: the store is {a.root} but the projects dir is the real "
+            f"{LEGACY}; pass --legacy too (or set CLAUDE_PROJECTS_DIR)",
             file=sys.stderr,
         )
         return 2

@@ -6,7 +6,9 @@ plugin"); for a terminal `mem`, `uv tool install -e .` in a clone. `mem --help` 
 list too, grouped; `mem <command> --help` describes one. Flags (`--root`,
 `--json`, and `-t` on every command that takes a territory) may go before or after the
 command. `--json` gives machine output on most
-commands. There are no runtime dependencies: everything under `src/` is the standard
+commands. `CLAUDE_MEMORY_STORE` and `CLAUDE_PROJECTS_DIR` move the default store and projects
+directory, for the hooks and the CLI alike; set both, or `--root` and `--legacy`, for a scratch
+run. There are no runtime dependencies: everything under `src/` is the standard
 library, and a test fails on any third-party import (`stdlib-runtime.md`).
 
 Exit codes: 0 clean, 1 findings at error level, 2 tool error.
@@ -85,7 +87,8 @@ The plugin declares three hooks in `hooks/hooks.json`:
   current directory, reports when the retrospective is overdue, and points at
   the `memory-setup` skill when the store, its history or the import is missing.
 - `PostToolUse` records usage, refreshes the cache on writes, and re-renders a rendered
-  territory's index after a Write or Edit into it.
+  territory's index after a Write or Edit into it. It also tells the session when a Bash write
+  left a territory file with no frontmatter.
 - `SessionEnd` re-renders indexes and commits the store.
 
 To see exactly what a session is handed:

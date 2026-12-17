@@ -199,7 +199,7 @@ included. Its ROUTER.md entry and every `consumes:`/`consumed_by:` naming it are
 and every silo linked to it is unlinked, so no repo keeps loading retired memory.
 Bringing it back is a deliberate step: move it into `territories/`, then `mem link`.
 Retired memories leave their index. A `[[slug]]` pointing at one becomes its archive path,
-and `supersedes:` refs follow it. Each call adds a dated line with the reason to the
+unless another live memory still has that slug, and `supersedes:` refs follow it. Each call adds a dated line with the reason to the
 group's `WHY-ARCHIVED.md`.
 Merging, splitting and dissolving territories compose these three commands; `/memory-restructure`
 walks through each.
