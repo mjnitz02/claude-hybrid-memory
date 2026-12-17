@@ -32,7 +32,7 @@ tasks:
   # prek reads .pre-commit-config.yaml as-is. --force replaces a hook script left
   # by the old pre-commit, which prek would otherwise keep chaining to.
   hooks:
-    desc: 'Install the git hooks (prek): lint + secret scan on commit, tests on push'
+    desc: 'Install the git hooks (prek): lint + secret scan on commit'
     cmds:
       - uv run prek install --force
 

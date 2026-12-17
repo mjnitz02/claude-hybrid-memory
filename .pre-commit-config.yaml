@@ -1,7 +1,7 @@
 # Run by prek (https://prek.j178.dev/), a Rust drop-in for pre-commit that reads
 # this file unchanged. `task hooks` installs them; `task pre-commit` runs them over
 # everything, and CI runs that through `task check`. The local hooks run through uv,
-# so ruff, ty, jscpd and pytest are the versions in uv.lock.
+# so ruff, ty and jscpd are the versions in uv.lock. Tests are not a hook: `task test`, and CI.
 default_install_hook_types: [pre-commit]
 
 repos:
@@ -68,10 +68,4 @@ repos:
         entry: uv lock --check
         language: system
         files: ^(pyproject\.toml|uv\.lock)$
-        pass_filenames: false
-      - id: pytest
-        name: pytest
-        entry: uv run pytest -q
-        language: system
-        types: [python]
         pass_filenames: false

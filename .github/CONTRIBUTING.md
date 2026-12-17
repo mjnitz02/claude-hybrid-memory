@@ -23,7 +23,7 @@ works; `uv tool install go-task-bin` puts a bare `task` on your PATH.
 
 ```sh
 task sync    # dev environment from uv.lock
-task hooks   # git hooks (prek): lint + secret scan on commit, tests on push
+task hooks   # git hooks (prek): lint + secret scan on commit
 task check   # what CI runs
 ```
 

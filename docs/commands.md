@@ -103,7 +103,7 @@ drop-in for pre-commit that reads the same `.pre-commit-config.yaml`.
     task check        # every git hook (ruff, ruff format, ty, jscpd, whitespace, lockfile, Taskfile schema, secrets) + tests; what CI runs
     task test         # fixture stores: synthetic content, real shapes (args after `--` go to pytest)
     task test-live    # the installed `mem`, read-only, against this machine's real store
-    task hooks        # git hooks: lint + secret scan on commit, tests on push
+    task hooks        # git hooks: lint + secret scan on commit
     task install         # dev install: load this checkout as the plugin, then `mem install`
     task install-check   # what `task install` would change, writing nothing
 
