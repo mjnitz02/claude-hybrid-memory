@@ -281,6 +281,50 @@ Done on the first machine 2026-10-23: the section was appended by hand, and a fr
 `claude -p` session quoted a gate and the router's last entry verbatim,
 with no persisted-output preview. Moved to the rules file 2026-11-03.
 
+### 3e. The Stop hook (the idle memory check)
+
+`mem hook stop`, declared `asyncRewake` with a 120 s timeout. It runs in the background, so
+no turn waits on it. Exit 2 wakes the model with the hook's stderr; stdout does not reach it.
+The user sees `rewakeSummary` ("Memory check"). The turn that a rewake starts ends with
+`stop_hook_active` set, so one nudge never schedules another. All of that was seen in a real
+session on 2.1.352 (2026-12-18). `asyncRewake` is documented in the binary only, as
+`@internal`: if a Claude Code update breaks it, the fallback is a plain blocking `Stop` hook
+(`{"decision": "block", "reason": ...}`).
+
+It nudges only when all of these hold:
+
+- the session is attended: not `CLAUDE_CODE_SESSION_ATTENDED=0`, not an `sdk*`
+  `CLAUDE_CODE_ENTRYPOINT` (a real `claude -p` had `0` and `sdk-cli`), not
+  `CLAUDE_MEMORY_NUDGE=0`. `mem`'s own `claude -p` runs set that last one;
+- the session is not quiet (`mem quiet`, run by the `quiet` skill, logs a `quiet` event);
+- it did real work since its last memory write or last nudge: 15+ tool calls, or 6+ user
+  prompts (`origin.kind: human` entries in the transcript);
+- nothing happened in the 60 s it waits: no user or assistant entry in the transcript
+  timestamped more than 5 s after the hook started. File size is no signal here, because the
+  stopped turn's own last entries are written after the hook starts.
+
+To turn it off for good, set the variable in `~/.claude/settings.json`, merged into any `env`
+already there:
+
+    "env": { "CLAUDE_MEMORY_NUDGE": "0" }
+
+`"1"` turns it back on. Deleting the line does too, but only from the next launch: Claude Code
+does not unset a removed variable in a running session. The `quiet` skill makes this edit when
+the user asks. The switch stops only this hook; the rest of the memory layer is unaffected.
+
+Each nudge logs a `nudge` event. `mem events stats` reports nudges, how many were followed by
+a memory write, and how many sessions were quieted.
+
+### 3f. Recommended: keep transcripts past 30 days
+
+Claude Code deletes session transcripts after `cleanupPeriodDays`, which defaults to 30.
+Nothing in the store depends on them, but checks that read them (how often a memory update
+had to be asked for, say) then only ever see a month. In `~/.claude/settings.json`:
+
+    "cleanupPeriodDays": 3650
+
+A month of heavy use was ~470 MB on the first machine (2026-12-18).
+
 ## 4. Create the first territory
 
 **Most machines should skip steps 4 and 5 and use fast adoption instead:**

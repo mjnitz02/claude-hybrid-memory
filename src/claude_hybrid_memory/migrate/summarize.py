@@ -188,6 +188,8 @@ def _once(job: Job, model: str) -> dict:
                 capture_output=True,
                 text=True,
                 cwd=cwd,
+                # headless already skips the idle memory check; this says so outright
+                env={**os.environ, "CLAUDE_MEMORY_NUDGE": "0"},
                 timeout=TIMEOUT,
             )
         except (OSError, subprocess.TimeoutExpired) as e:
