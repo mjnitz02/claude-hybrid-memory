@@ -97,11 +97,21 @@ These are the things you run yourself.
 | | |
 |---|---|
 | `/hybrid-memory:update` | bring memory up to date with this session's work. The idle memory check asks for it on its own after real work |
-| `/hybrid-memory:quiet` | keep this session out of memory: no idle check, and memory is written only when you ask |
+| `/hybrid-memory:quiet` | keep this session out of memory: no idle check, and memory is written only when you ask. It can also turn the idle check off for good |
 | `/hybrid-memory:memory-retro` | monthly cleanup: checks that memories are still true and still findable, and fixes what it finds (descriptions, splits, field values); also run it once after a migration. The session tells you when it's due |
 | `/hybrid-memory:memory-restructure` | merge, split or dissolve territories |
 | `/hybrid-memory:memory-migrate` | move one territory over by hand instead of in bulk |
 | `/hybrid-memory:memory-setup` | stand up or repair the store from inside a session |
+
+**Don't want the idle check?** Ask Claude to turn it off for good, or add this to
+`~/.claude/settings.json` yourself:
+
+```json
+"env": { "CLAUDE_MEMORY_NUDGE": "0" }
+```
+
+Set it to `"1"` to turn it back on. Everything else keeps working, and you can still run
+`/hybrid-memory:update` yourself.
 
 **Commands:**
 

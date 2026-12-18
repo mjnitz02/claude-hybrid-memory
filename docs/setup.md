@@ -303,6 +303,15 @@ It nudges only when all of these hold:
   timestamped more than 5 s after the hook started. File size is no signal here, because the
   stopped turn's own last entries are written after the hook starts.
 
+To turn it off for good, set the variable in `~/.claude/settings.json`, merged into any `env`
+already there:
+
+    "env": { "CLAUDE_MEMORY_NUDGE": "0" }
+
+`"1"` turns it back on. Deleting the line does too, but only from the next launch: Claude Code
+does not unset a removed variable in a running session. The `quiet` skill makes this edit when
+the user asks. The switch stops only this hook; the rest of the memory layer is unaffected.
+
 Each nudge logs a `nudge` event. `mem events stats` reports nudges, how many were followed by
 a memory write, and how many sessions were quieted.
 

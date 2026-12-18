@@ -27,4 +27,5 @@ Write down what a future session needs from this one, then say what changed.
    repeating that question, so it is the last thing on their screen.
 
 A quiet session (`mem quiet`) still runs this when the user asks: quiet only stops the idle
-check.
+check. If the user wants the idle check gone, for this session or for good, use the `quiet`
+skill; it has the switch.
