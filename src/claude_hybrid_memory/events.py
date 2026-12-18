@@ -137,3 +137,30 @@ def stale_writes(root: Path, evs: list[dict]) -> list[dict]:
             }
         )
     return sorted(out, key=lambda r: r["first"])
+
+
+def nudge_outcomes(evs: list[dict]) -> dict:
+    """The idle memory check (the Stop hook), judged: nudges sent, how many were followed by
+    a memory write from the same session before its next nudge, and sessions quieted."""
+    nudges: dict[str, list[str]] = {}
+    writes: dict[str, list[str]] = {}
+    quiet = set()
+    for e in evs:
+        s, ts = e.get("session") or "", str(e.get("ts") or "")
+        if e.get("event") == "nudge":
+            nudges.setdefault(s, []).append(ts)
+        elif e.get("event") == "write":
+            writes.setdefault(s, []).append(ts)
+        elif e.get("event") == "quiet":
+            quiet.add(s)
+    followed = 0
+    for s, times in nudges.items():
+        times.sort()
+        for i, t in enumerate(times):
+            end = times[i + 1] if i + 1 < len(times) else "\uffff"
+            followed += any(t < w < end for w in writes.get(s, []))
+    return {
+        "sent": sum(len(t) for t in nudges.values()),
+        "followed_by_write": followed,
+        "quiet_sessions": len(quiet),
+    }

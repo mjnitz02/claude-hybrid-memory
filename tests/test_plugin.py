@@ -43,6 +43,11 @@ def test_hooks_json_runs_each_mem_hook_through_the_shim():
         [hook] = group["hooks"]
         assert hook["command"] == f'"${{CLAUDE_PLUGIN_ROOT}}/bin/mem" hook {name}'
         assert install.is_ours(hook, name)  # so `mem install` would know it for its own
+        if event == "Stop":
+            # waits stop.WAIT_S in the background, then wakes the model by exit 2
+            assert hook["asyncRewake"] is True and hook["timeout"] == 120
+            assert hook["rewakeSummary"] == "Memory check"
+            continue
         # session start may build the venv on first run; the others fire constantly
         assert hook["timeout"] == (60 if event == "SessionStart" else 10)
 

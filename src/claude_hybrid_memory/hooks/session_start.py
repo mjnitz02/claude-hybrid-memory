@@ -540,6 +540,11 @@ def output(store: Path, cwd: Path, claude_md: Path = CLAUDE_MD, write: bool = Tr
                 "covers> -p <when to read it> --link` (`solo` for a standalone repo). "
                 "Territories: " + ", ".join(all_t) + "."
             )
+    notes.append(
+        "When the user reports something that happened outside this session (a PR merged, "
+        "a reply arrived, a release shipped), update the memory that records its status "
+        "before carrying on."
+    )
     if sys.platform == "win32":
         notes.append(
             "Run `mem` with the Bash tool, not PowerShell: it is a shell script, and only "

@@ -34,6 +34,7 @@ Exit codes: 0 clean, 1 findings at error level, 2 tool error.
 
     mem new <slug> -d DESC -v VOL|-s STATUS [-g GROUP] [-t TERRITORY] < body   # write a memory and index it
     mem verified <slug> -m WHAT-WAS-CHECKED   # a claim checked on use held: stamp today, log it
+    mem quiet                  # this session: no idle memory check (the quiet skill runs it)
     mem no-split <slug> -m REASON      # the user declined splitting it: `splittable: "no until N KB: …"`, N the next 10 KB step; the audit asks again past N
     mem find <words> [--territory T] [--all] [--superseded]   # prefix words, every word first; PAST WINDOW flagged
     mem show <slug> [--meta | --section H | --full] [--at REV]   # PAST WINDOW flagged; prints the path to Edit; --meta lists what links here
@@ -79,7 +80,7 @@ The process is in [`fast-adoption.md`](fast-adoption.md).
 
 ## Hooks
 
-The plugin declares three hooks in `hooks/hooks.json`:
+The plugin declares four hooks in `hooks/hooks.json`:
 
 - `SessionStart` re-renders the always-loaded layer into `ALWAYS.md`, which
   `~/.claude/rules/claude-hybrid-memory.md` imports (a hook's output is cut to a 2 KB preview
@@ -89,6 +90,12 @@ The plugin declares three hooks in `hooks/hooks.json`:
 - `PostToolUse` records usage, refreshes the cache on writes, and re-renders a rendered
   territory's index after a Write or Edit into it. It also tells the session when a Bash write
   left a territory file with no frontmatter.
+- `Stop` is the idle memory check. It runs in the background (`asyncRewake`). After a turn
+  that followed real work (15+ tool calls or 6+ user prompts since the session last wrote
+  memory or was last asked), it waits 60 s. If nothing happened in that time, it wakes the
+  session once to run the `update` skill. It never fires for headless runs, in a session
+  marked `mem quiet`, or with `CLAUDE_MEMORY_NUDGE=0`. `mem events stats` counts its nudges
+  and how many led to a write.
 - `SessionEnd` re-renders indexes and commits the store.
 
 To see exactly what a session is handed:

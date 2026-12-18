@@ -14,6 +14,7 @@ Write
     mem new <slug> -d DESCRIPTION -v VOL|-s STATUS|--record [-g GROUP] [-t TERRITORY] < body
     mem new-territory AREA/NAME -d SUBJECT [-p PULL-WHEN] [--new-area] [--link]
     mem verified <slug> -m WHAT-WAS-CHECKED      # the claim held; a drift is an Edit first
+    mem quiet                                    # this session: no idle memory checks
     mem no-split <slug> -m REASON          # a big file the user says stays whole
     mem supersede <old> <new>                    # `mem new` <new> first; relinks [[old]]
     mem mv SLUG... TERRITORY [--write]
@@ -39,7 +40,7 @@ Store history (the store's own git; never run git on it directly)
 
 Setup and hooks
     mem install [--dry-run] [--dev]
-    mem hook session-start | post-tool | session-end [--root DIR]
+    mem hook session-start | post-tool | stop | session-end [--root DIR]
     mem migrate inventory | summarize | summaries | map | apply | undo | volatility
 
 Exit codes: 0 clean, 1 findings at error level, 2 tool error.
@@ -49,7 +50,7 @@ from __future__ import annotations
 
 import sys
 
-HOOKS = ("session-start", "post-tool", "session-end")
+HOOKS = ("session-start", "post-tool", "stop", "session-end")
 
 
 def _hook(args: list[str], t0: float | None = None) -> int:
@@ -73,6 +74,10 @@ def _hook(args: list[str], t0: float | None = None) -> int:
             from claude_hybrid_memory.hooks import post_tool
 
             return post_tool.main(t0)
+        if args == ["stop"]:
+            from claude_hybrid_memory.hooks import stop
+
+            return stop.main()
         if args == ["session-end"]:
             from claude_hybrid_memory.hooks import session_end
 
@@ -1090,6 +1095,7 @@ def _events(argv: list[str]) -> int:
             if e.get("event") == "verified"
         ],
         "stale_writes": events.stale_writes(a.root, evs),
+        "nudges": events.nudge_outcomes(evs),
     }
     if a.json:
         print(json.dumps(out, indent=2))
@@ -1116,6 +1122,11 @@ def _events(argv: list[str]) -> int:
     print(f"checks on use (`mem verified`): {len(out['verified'])}")
     for v in out["verified"]:
         print(f"  {str(v['ts'])[:10]}  {v['path']}: {v['note']}")
+    nd = out["nudges"]
+    print(
+        f"idle memory checks: {nd['sent']}, followed by a memory write: "
+        f"{nd['followed_by_write']}; sessions quieted: {nd['quiet_sessions']}"
+    )
     sw = out["stale_writes"]
     print(f"written while past window, no `mem verified` from that session: {len(sw)}")
     for w in sw:
@@ -1125,6 +1136,51 @@ def _events(argv: list[str]) -> int:
             f"  {w['first'][:10]}  {w['path']}  ({w['volatility']}, {age}) "
             f"session {w['session'][:8]} in {Path(str(w['cwd'] or '')).name or '?'}{later}"
         )
+    return 0
+
+
+def _quiet(argv: list[str]) -> int:
+    """`mem quiet`: mark this session so the idle memory check (the Stop hook) skips it."""
+    import argparse
+    import os
+    from pathlib import Path
+
+    from claude_hybrid_memory.store import STORE
+
+    ap = argparse.ArgumentParser(
+        prog="mem quiet",
+        description="Mark this Claude Code session quiet: the idle memory check never "
+        "fires in it again. Memory is written only when the user asks. There is no undo; a "
+        "direct ask (the update skill) still works.",
+    )
+    ap.add_argument("--root", type=Path, default=STORE, help=f"store root (default {STORE})")
+    a = ap.parse_args(argv)
+    if not os.environ.get("CLAUDE_CODE_SESSION_ID"):
+        print(
+            "mem quiet: no CLAUDE_CODE_SESSION_ID; run it with the Bash tool inside the "
+            "Claude Code session to quiet",
+            file=sys.stderr,
+        )
+        return 2
+    from claude_hybrid_memory import events
+
+    try:
+        events.append(
+            a.root,
+            {
+                "event": "quiet",
+                "tool": "mem quiet",
+                "session": os.environ["CLAUDE_CODE_SESSION_ID"],
+                "cwd": os.getcwd(),
+            },
+        )
+    except OSError as e:
+        print(f"mem quiet: could not record it in {a.root / 'events'}: {e}", file=sys.stderr)
+        return 2
+    print(
+        "This session is quiet: no idle memory checks, and memory is written only when the "
+        "user asks. It lasts until the session ends."
+    )
     return 0
 
 
@@ -2008,6 +2064,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cache(args)
         if args[:1] == ["events"]:
             return _events(args[1:])
+        if args[:1] == ["quiet"]:
+            return _quiet(args[1:])
         if args[:1] and args[0] in GIT_COMMANDS:
             return _storegit(args)
         if args[:1] == ["render"]:

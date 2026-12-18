@@ -53,6 +53,7 @@ RETIRED_SKILLS = ("memory-refine",)  # folded into memory-retro, 2026-12-08
 HOOKS = {
     "SessionStart": ("startup|resume|clear|compact", "session-start"),
     "PostToolUse": ("Read|Write|Edit|Bash|PowerShell", "post-tool"),
+    "Stop": (None, "stop"),
     "SessionEnd": (None, "session-end"),
 }
 
@@ -320,7 +321,13 @@ def ensure_plugin(
             )
         ]
     out = [Finding(INFO, "install-ok", str(claude), f"plugin present ({source})")]
-    names = {p.parent.name for p in (repo / "skills").glob("*/SKILL.md")}
+    # Pre-plugin links were only ever made for the memory-* skills. Later skills have
+    # generic names (`update`, `quiet`), and a link by that name is someone else's skill.
+    names = {
+        p.parent.name
+        for p in (repo / "skills").glob("*/SKILL.md")
+        if p.parent.name.startswith("memory-")
+    }
     skills = claude / "skills"
     for name in sorted(names | set(RETIRED_SKILLS)):
         link = skills / name

@@ -1,5 +1,5 @@
 {
-  "description": "hybrid-memory: render and report the memory layer at session start, log memory reads and writes, commit the store at session end. Each fails open.",
+  "description": "hybrid-memory: render and report the memory layer at session start, log memory reads and writes, ask an idle session once whether memory needs an update, commit the store at session end. Each fails open.",
   "hooks": {
     "SessionStart": [
       {
@@ -22,6 +22,20 @@
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/mem\" hook post-tool",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/mem\" hook stop",
+            "asyncRewake": true,
+            "timeout": 120,
+            "rewakeSummary": "Memory check",
+            "rewakeMessage": "Idle memory check (hybrid-memory):"
           }
         ]
       }
