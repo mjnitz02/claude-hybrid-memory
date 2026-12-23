@@ -75,6 +75,9 @@ mem audit               # check the result
 
 For `mem` in your own terminal too, clone the repo and run `uv tool install -e .` in it.
 
+**Using Codex or Antigravity?** There is an untested, best-effort setup in
+[`docs/other-agents.md`](docs/other-agents.md). The store and `mem` work the same; the hooks do not carry over.
+
 **Updating:** `claude plugin update hybrid-memory@hybrid-memory`, then restart, or turn on
 auto-update for the marketplace in `/plugin`. Every commit to `main` is a release.
 
