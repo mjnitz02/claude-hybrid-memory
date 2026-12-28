@@ -30,6 +30,7 @@ def test_hook_path_imports_nothing_it_does_not_need(fx: Fixture):
     assert loaded == [
         "claude_hybrid_memory",
         "claude_hybrid_memory.cli",
+        "claude_hybrid_memory.env",
         "claude_hybrid_memory.harness",
         "claude_hybrid_memory.hooks",
         "claude_hybrid_memory.hooks.session_start",
@@ -73,6 +74,7 @@ def test_post_tool_outside_the_store_imports_only_itself(fx: Fixture):
     assert _post_loaded(fx, fx.repo / "src" / "main.py") == [
         "claude_hybrid_memory",
         "claude_hybrid_memory.cli",
+        "claude_hybrid_memory.env",
         "claude_hybrid_memory.hooks",
         "claude_hybrid_memory.hooks.post_tool",
     ]
@@ -82,6 +84,7 @@ def test_post_tool_store_read_stays_off_sqlite_and_yaml(fx: Fixture):
     assert _post_loaded(fx, fx.store / "territories/console/kit/kit-sync-design.md") == [
         "claude_hybrid_memory",
         "claude_hybrid_memory.cli",
+        "claude_hybrid_memory.env",
         "claude_hybrid_memory.events",
         "claude_hybrid_memory.hooks",
         "claude_hybrid_memory.hooks.post_tool",

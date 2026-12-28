@@ -17,14 +17,14 @@ import pytest
 import yaml
 import yaml_oracle
 
+from claude_hybrid_memory.env import PROJECTS as LEGACY
+from claude_hybrid_memory.env import STORE
 from claude_hybrid_memory.migrate import plan as P
 from claude_hybrid_memory.migrate import queue
 from claude_hybrid_memory.store import parse_frontmatter
 
 pytestmark = pytest.mark.live
 
-STORE = Path.home() / ".claude" / "memory"
-LEGACY = Path.home() / ".claude" / "projects"
 PLAN_YAML = STORE / "migrate" / "plan.yaml"
 
 if not STORE.is_dir():

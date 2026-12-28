@@ -4,7 +4,7 @@
 # ///
 """Convert a store's migration plan from YAML to TOML, once (docs/stdlib-runtime.md).
 
-    uv run scripts/plan-yaml-to-toml.py [STORE]     # STORE defaults to ~/.claude/memory
+    uv run scripts/plan-yaml-to-toml.py [STORE]     # STORE defaults to `mem env store`
 
 `mem` reads `migrate/plan.toml` and no longer has a YAML reader, so a store migrated before
 2026-12-11 converts its `plan.yaml` (and `plan.prev.yaml`, if there is one) with this. It
@@ -26,6 +26,7 @@ from pathlib import Path
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from claude_hybrid_memory.env import STORE  # noqa: E402
 from claude_hybrid_memory.migrate import plan as P  # noqa: E402
 
 
@@ -54,7 +55,7 @@ def convert(src: Path) -> tuple[str, dict]:
 
 
 def main(argv: list[str]) -> int:
-    store = Path(argv[0]).expanduser() if argv else Path.home() / ".claude" / "memory"
+    store = Path(argv[0]).expanduser() if argv else STORE
     mig = store / "migrate"
     todo = [mig / f"{n}.yaml" for n in ("plan", "plan.prev") if (mig / f"{n}.yaml").is_file()]
     if not todo:

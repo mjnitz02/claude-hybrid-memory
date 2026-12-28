@@ -1,6 +1,6 @@
 ---
 name: memory-import
-description: Experimental and untested. Copy what this coding agent (Codex, Antigravity or another, not Claude Code) already remembers into the ~/.claude/memory store. Use only when the user asks to import or migrate existing memory into the store.
+description: Experimental and untested. Copy what this coding agent (Codex, Antigravity or another, not Claude Code) already remembers into the `mem` memory store. Use only when the user asks to import or migrate existing memory into the store.
 ---
 
 # memory-import
@@ -29,7 +29,7 @@ In Claude Code, stop: use the `memory-migrate` skill or `mem migrate` there inst
    own; leave them out unless the user asks.
 2. **Propose, then wait.** Show the user the paths you found, how many memories are in them,
    which territory each group would go to, and what you would skip and why. Reuse territories
-   from `~/.claude/memory/ROUTER.md` where they fit. Write nothing until the user agrees.
+   from the store's `ROUTER.md` (`mem env store` prints the folder) where they fit. Write nothing until the user agrees.
 3. **Mark the starting point.** `mem commit -m "before memory-import"`.
 4. **Try one small group.** Create a missing territory with `mem new-territory <area>/<name>
    -d "<what it covers>" -p "<when to read it>"`. For each memory, `mem find` first so you do

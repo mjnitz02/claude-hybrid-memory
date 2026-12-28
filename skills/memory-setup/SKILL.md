@@ -1,11 +1,12 @@
 ---
 name: memory-setup
-description: Stand up, repair or health-check the machine-local Claude memory store (~/.claude/memory) - the store's directories and history, the rules file that imports the always-loaded layer, and cleanup of pre-plugin hooks and skill links. Use when setting up a new machine, after the hybrid-memory plugin updates, when the SessionStart hook says memory is not set up, the store has no history, the layer is not in context, or the store's `.git` is still inside it; when the store's scaffolding is broken or missing; or when the user asks whether memory is healthy, for a memory health check, or for a doctor. Not for whether memories are still true or for the refine queue (both memory-retro).
+description: Stand up, repair or health-check the machine-local Claude memory store (~/.claude/memory by default) - the store's directories and history, the rules file that imports the always-loaded layer, and cleanup of pre-plugin hooks and skill links. Use when setting up a new machine, after the hybrid-memory plugin updates, when the SessionStart hook says memory is not set up, the store has no history, the layer is not in context, or the store's `.git` is still inside it; when the store's scaffolding is broken or missing; or when the user asks whether memory is healthy, for a memory health check, or for a doctor. Not for whether memories are still true or for the refine queue (both memory-retro).
 ---
 
 # memory-setup
 
-Stands up `~/.claude/memory` on this machine. The store is machine-local: it
+Stands up the store on this machine: `~/.claude/memory`, unless `mem env` shows it was moved
+(commands.md, "Settings"). The store is machine-local: it
 may keep a local-only git history, but never a remote shared with another machine; only the
 system in the claude-hybrid-memory repo crosses machines.
 
@@ -16,7 +17,7 @@ It is the plugin's install path, or a checkout when the plugin is the dev link. 
 this order:
 
 1. `docs/setup.md` - the procedure. Follow it, do not improvise around it.
-2. `~/.claude/memory/MACHINE.md` and `ROUTER.md`, if the store exists - so territory names
+2. The store's `MACHINE.md` and `ROUTER.md`, if it exists - so territory names
    mean something here.
 3. `docs/format-spec.md` - the layout and field rules you are about to instantiate.
 
@@ -50,7 +51,7 @@ the plugin is not installed: say so and stop.
 - **Step 1b (`git init` of the store and its baseline commit) runs only on the user's
   go-ahead.** After setup, store history goes only through `mem`; never run `git` on the
   store. Never add a remote to the store.
-- **The store's repository sits beside it, at `~/.claude/memory.git`, not inside it.** A
+- **The store's repository sits beside it (`mem env history`), not inside it.** A
   store set up before 2026-12-03 has `.git` inside, and `mem install` moves it (setup.md
   step 1b). If it reports `install-git-stray`, worktree agents left worktrees or branches in
   the store: hand the user its list as written, one line per item with whether it is

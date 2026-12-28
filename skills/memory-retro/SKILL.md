@@ -21,7 +21,7 @@ and what you decide. Read `docs/format-spec.md` before writing any field.
     mem audit
     mem events stats --since <last_retrospective>
     mem audit --scan store | grep stale-live   # one grouped line: the count is its `xN`
-    tail -5 ~/.claude/memory/ALWAYS.md
+    tail -5 "$(mem env store)/ALWAYS.md"
     mem refine queue                           # rebuild it; prints the head (--json for all)
 
 Read the Declined sections of previous `RETRO.md` runs. A finding declined with a reason that
@@ -146,7 +146,7 @@ could not be. Hard is not a reason. Where it goes:
     mem refine queue --limit 0          # queue length after
     mem render && mem audit --scan store --refine
 
-No new audit errors. Append a dated section to `~/.claude/memory/RETRO.md` with **Acted** (the
+No new audit errors. Append a dated section to the store's `RETRO.md` with **Acted** (the
 ticked plan), **Declined, with reasons**, **Pending** (only what the user chose to defer, or a
 line that could not be done), the queue length before and after, the verify-on-use numbers,
 and the answer to question 7. Update `last_retrospective:` in `ROUTER.md`, which silences the

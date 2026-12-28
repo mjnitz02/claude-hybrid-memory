@@ -106,7 +106,7 @@ directly, so no read events are logged and Phase 2's usage data stays clean.
 
 ## 5. Stage 2: summarize
 
-    mem migrate summarize [--silo S] [--jobs 4] [--model sonnet] [--force]
+    mem migrate summarize [--silo S] [--jobs 4] [--model sonnet] [--force]   # or CLAUDE_MEMORY_MODEL
 
 Drives the summarizer, one headless `claude -p` process per file. That keeps every summary
 out of the main session's context, and makes the run parallel, resumable and the same on

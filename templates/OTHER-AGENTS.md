@@ -1,14 +1,15 @@
 <!-- hybrid-memory begin: from templates/OTHER-AGENTS.md in claude-hybrid-memory -->
 # Memory
 
-You have a persistent memory: markdown files in `~/.claude/memory`, managed by the `mem`
-command. It is yours to read and write, whatever the folder is called.
+You have a persistent memory: markdown files in one folder, the store, managed by the
+`mem` command. `mem env store` prints where it is. It is yours to read and write, whatever the
+folder is called.
 
 **At the start of every session, before other work:**
 
 1. Run `mem hook session-start` from the project directory. It prints JSON; read
    `additionalContext`. It names the territory (the topic folder) for this directory.
-2. Read all of `~/.claude/memory/ALWAYS.md`. It holds rules that are always in force. If the
+2. Read all of `ALWAYS.md` in the store. It holds rules that are always in force. If the
    output is cut short, read the rest in parts: it runs through the end of the memory router.
 3. If step 1 named a territory, run `mem show <territory>`. Nothing loads it for you here,
    even where the output says it is auto-loaded. Follow any gates it lists.

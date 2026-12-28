@@ -3,8 +3,8 @@
 **Best effort, not supported.** This project is built and tested on Claude Code. People have
 reported it working in Codex and Antigravity, but the maintainer has no account for either and
 has not run the steps below in them. The `mem` commands were checked with no Claude Code
-present; the Codex and Antigravity paths and settings come from their own docs, read
-2026-12-22. If a step is wrong, please open an issue saying what you did instead.
+present, and with the store outside `~/.claude`; the Codex and Antigravity paths and settings
+come from their own docs, read 2026-12-22 and 2026-12-27. If a step is wrong, please open an issue saying what you did instead.
 
 The store is markdown and `mem` is an ordinary command, so any agent that can run a shell and
 read files can use both. What does not carry over is the automatic part: in Claude Code, hooks
@@ -26,6 +26,22 @@ this up for yourself". The steps are written so it can.
 
 Needs `git` and [uv](https://docs.astral.sh/uv/). Keep the clone: `mem` runs from it.
 
+**Choose where the store goes first.** The default is `~/.claude/memory`. Keep it if you use
+Claude Code too, so both share one memory. Otherwise put it anywhere you like by adding two
+lines to your shell profile (`~/.zshrc`, `~/.bashrc`; on Windows, user environment variables)
+and opening a new terminal. `~/.agents` is only an example, chosen because both tools already
+read skills from there:
+
+```sh
+export CLAUDE_MEMORY_STORE="$HOME/.agents/memory"
+export CLAUDE_PROJECTS_DIR="$HOME/.agents/projects"
+```
+
+The first is the memory itself, with its history beside it in `memory.git`. The second is
+where `mem link` records which repo belongs to which territory. The names say Claude because
+the project does; nothing about them needs Claude Code. All the settings are in
+[`commands.md`](commands.md#settings).
+
 ```sh
 git clone https://github.com/mjnitz02/claude-hybrid-memory
 cd claude-hybrid-memory
@@ -33,12 +49,24 @@ uv tool install -e .
 mem install
 ```
 
-`mem install` warns `install-no-plugin`. That is expected here. It also writes a rules file
-under `~/.claude/rules/`, which only Claude Code reads.
+`mem install` warns `install-no-plugin`. That is expected here. If there is a `~/.claude`
+folder it also writes a rules file in it, which only Claude Code reads.
 
-The store lives in `~/.claude/memory` even without Claude Code. Leave it there: if you use
-Claude Code too, both share one memory. Then fill in `~/.claude/memory/MACHINE.md`, and replace
-the example territories in `ROUTER.md`.
+`mem env` shows where everything ended up. In the store, fill in `MACHINE.md` and replace the
+example territories in `ROUTER.md`.
+
+**The agent has to see the same variables**, or it will quietly use a second store at the
+default path. Started from a terminal, it should inherit them. To be sure, or for a desktop
+app, Codex can set them itself in `~/.codex/config.toml`:
+
+```toml
+[shell_environment_policy.set]
+CLAUDE_MEMORY_STORE = "/Users/YOU/.agents/memory"
+CLAUDE_PROJECTS_DIR = "/Users/YOU/.agents/projects"
+```
+
+We found no such setting in Antigravity's docs. In either tool, ask the agent to run `mem env`
+and compare it with your terminal's.
 
 **Updating:** `git pull` in the clone, then compare your copy of the block below with the new one.
 
@@ -69,9 +97,8 @@ Antigravity's stop at 24,000 bytes a file, which a well-used store passes.
 ## 3. Let the agent write to the store
 
 The store is outside your project, so a sandbox may block it or ask each time. Three
-directories matter: the store, its history beside it, and `~/.claude/projects`, where
-`mem link` records which repo belongs to which territory. Use absolute paths; neither tool
-documents `~` here.
+directories matter, and `mem env` prints all of them: `store`, `history` and `projects`. The
+examples show the defaults. Use absolute paths; neither tool documents `~` here.
 
 **Codex**, in `~/.codex/config.toml` (for `workspace-write` mode; if the table is already
 there, add to it):

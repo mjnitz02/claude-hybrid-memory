@@ -14,7 +14,7 @@ import os
 import sys
 from pathlib import Path
 
-STORE = Path(os.environ.get("CLAUDE_MEMORY_STORE", Path.home() / ".claude" / "memory"))
+from claude_hybrid_memory.env import STORE
 
 
 def main() -> int:

@@ -16,9 +16,10 @@ from pathlib import Path
 import pytest
 from conftest import REPO, run
 
+from claude_hybrid_memory.env import STORE
+
 pytestmark = pytest.mark.live
 
-STORE = Path.home() / ".claude" / "memory"
 MEM = Path.home() / ".local" / "bin" / "mem"
 
 if not STORE.is_dir():

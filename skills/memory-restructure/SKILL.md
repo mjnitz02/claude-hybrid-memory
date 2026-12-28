@@ -51,7 +51,7 @@ B disappears. Its memories, members and repos all become A's.
    If B has an `EXPORTS.md`, merge it into A's.
 2. **Move the memories:**
 
-       ls ~/.claude/memory/territories/B/                  # every .md but MEMORY.md, EXPORTS.md
+       ls "$(mem env store)/territories/B/"                # every .md but MEMORY.md, EXPORTS.md
        mem mv <each B slug> A
        mem mv <each B slug> A --write
 
@@ -92,13 +92,13 @@ C is new. Some of A's memories, and the repos they belong to, go there.
    Its silo still points at A, and `mem link` will not repoint a live link on its own.
    When the checkout exists, remove the symlink, then link:
 
-       rm ~/.claude/projects/<silo>/memory                 # a symlink: no -r, no trailing slash
+       rm "$(mem env projects)/<silo>/memory"              # a symlink: no -r, no trailing slash
        mem link --territory C --dir <that repo's checkout> --write
 
    A silo whose directory is gone (a renamed or deleted checkout: `mem link` refuses it as
    `link-no-directory`) is repointed in place, with no removal first:
 
-       ln -sfn ~/.claude/memory/territories/C ~/.claude/projects/<silo>/memory
+       ln -sfn "$(mem env store)/territories/C" "$(mem env projects)/<silo>/memory"
 
 4. **Narrow A's router line** so it stops claiming what C now owns.
 

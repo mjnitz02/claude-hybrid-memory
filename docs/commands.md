@@ -6,12 +6,45 @@ plugin"); for a terminal `mem`, `uv tool install -e .` in a clone. `mem --help` 
 list too, grouped; `mem <command> --help` describes one. Flags (`--root`,
 `--json`, and `-t` on every command that takes a territory) may go before or after the
 command. `--json` gives machine output on most
-commands. `CLAUDE_MEMORY_STORE` and `CLAUDE_PROJECTS_DIR` move the default store and projects
-directory, for the hooks and the CLI alike; set both, or `--root` and `--legacy`, for a scratch
-run. There are no runtime dependencies: everything under `src/` is the standard
+commands. There are no runtime dependencies: everything under `src/` is the standard
 library, and a test fails on any third-party import (`stdlib-runtime.md`).
 
 Exit codes: 0 clean, 1 findings at error level, 2 tool error.
+
+## Settings
+
+Set nothing and everything lives where Claude Code expects it. These environment variables
+move things, for the CLI and the hooks alike. `mem env` prints what is in force and which
+variable set it; `mem env store` prints one value, for scripts.
+
+| Variable | Default | What it is |
+|---|---|---|
+| `CLAUDE_MEMORY_STORE` | `~/.claude/memory` | the store. Its history is always beside it, at the same path plus `.git`, so it has no setting of its own |
+| `CLAUDE_PROJECTS_DIR` | `projects` in the config folder | one folder per repo, each with a link to its territory. Claude Code reads these; other agents only need `mem` to |
+| `CLAUDE_CONFIG_DIR` | `~/.claude` | Claude Code's own config folder. This is Claude Code's variable, and `mem` follows it. It does not move the store |
+| `CLAUDE_MEMORY_MODEL` | `sonnet` | the model `mem migrate` summarizes and classifies with, e.g. `opus`: slower and dearer, perhaps better. `--model` overrides it for one command. Keep it the same for every stage, because summaries are cached per model |
+| `CLAUDE_MEMORY_SUMMARIZER` | `claude` | the program `mem migrate` runs. A replacement has to take the same flags as `claude -p` and answer with the same JSON |
+| `CLAUDE_MEMORY_NUDGE` | on | `0` turns the idle memory check off (setup.md step 3e) |
+
+- Use an absolute path or `~/...`. Other variables, such as `$HOME`, are expanded by a shell
+  but not in an agent's settings file.
+- **If you move the store, set `CLAUDE_PROJECTS_DIR` too**, even to its default. `mem link`
+  refuses otherwise, so that a scratch store never gets linked to your real repos.
+- **Set them where both your agent and your terminal see them.** If only one does, the two use
+  different stores and nothing warns you; run `mem env` in each to compare. A shell profile
+  (`~/.zshrc`, `~/.bashrc`; user environment variables on Windows) covers terminals and the
+  agents started from them. An app opened from the desktop may not read it, so use the agent's
+  own settings as well: for Claude Code, `env` in `~/.claude/settings.json`; for others, see
+  `other-agents.md`.
+
+**Moving a store you already have.** Every linked repo points at the old path, so leave a
+link there:
+
+    mv ~/.claude/memory ~/notes/memory
+    mv ~/.claude/memory.git ~/notes/memory.git
+    ln -s ~/notes/memory ~/.claude/memory
+
+With that link in place you need no variables at all.
 
 ## Checking and repairing
 
@@ -100,7 +133,7 @@ The plugin declares four hooks in `hooks/hooks.json`:
 
 To see exactly what a session is handed:
 
-    cat ~/.claude/memory/ALWAYS.md
+    cat "$(mem env store)/ALWAYS.md"
     mem hook session-start | jq -r .hookSpecificOutput.additionalContext
 
 ## Development (`task`)

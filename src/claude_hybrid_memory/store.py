@@ -3,19 +3,15 @@
 from __future__ import annotations
 
 import datetime as dt
-import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from claude_hybrid_memory.env import HOME_STORE, PROJECTS, PROJECTS_SET, STORE
 from claude_hybrid_memory.spec import SLUG_RE, STATUS_VOLATILITY, WIKILINK_RE
 
-# The same variables the hooks read (hooks/post_tool.py, session_start.py, session_end.py). Until
-# 2026-12-17 only the hooks did, so a scratch run that set them still aimed the CLI at the live
-# store, `--write` included.
-HOME_STORE = Path.home() / ".claude" / "memory"
-STORE = Path(os.environ.get("CLAUDE_MEMORY_STORE", HOME_STORE))
-LEGACY = Path(os.environ.get("CLAUDE_PROJECTS_DIR", Path.home() / ".claude" / "projects"))
+# The projects dir, by the name the commands use for it: where pre-store memory folders live.
+LEGACY = PROJECTS
 
 
 def mismatched_projects(root: Path, legacy: Path) -> bool:
@@ -27,7 +23,7 @@ def mismatched_projects(root: Path, legacy: Path) -> bool:
         return False
     if root.resolve() != STORE.resolve():
         return True
-    return STORE.resolve() != HOME_STORE.resolve() and "CLAUDE_PROJECTS_DIR" not in os.environ
+    return STORE.resolve() != HOME_STORE.resolve() and not PROJECTS_SET
 
 
 @dataclass
