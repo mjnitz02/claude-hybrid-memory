@@ -212,7 +212,7 @@ def make(
 def linked(tdir: Path) -> bool:
     """Whether any checkout's silo symlinks to this territory, i.e. whether any session
     auto-loads it. Without one, its ROUTER.md line is the only way a session finds it."""
-    from claude_hybrid_memory.hooks.session_start import PROJECTS
+    from claude_hybrid_memory.env import PROJECTS
 
     want = os.path.realpath(tdir)
     try:
@@ -312,7 +312,7 @@ def main(argv: list[str]) -> int:
                 "it, pass -t <territory> (and `mem link -t <territory> --write` from the "
                 "repo, so later sessions load it). If this is new work, create one first: "
                 "`mem new-territory <area>/<name> -d <what it covers> -p <when to read "
-                "it> --link`, then rerun this. Never write into ~/.claude/projects instead.",
+                "it> --link`, then rerun this. Never write into the projects directory instead.",
                 file=sys.stderr,
             )
             return 2

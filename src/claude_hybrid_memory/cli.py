@@ -39,6 +39,7 @@ Store history (the store's own git; never run git on it directly)
     mem revert SHA...
 
 Setup and hooks
+    mem env [store|history|projects|claude|model]   # where things are, and what set it
     mem install [--dry-run] [--dev]
     mem hook session-start | post-tool | stop | session-end [--root DIR]
     mem migrate inventory | summarize | summaries | map | apply | undo | volatility
@@ -490,6 +491,39 @@ def _adoption_report(ad, render) -> None:
             for x in items:
                 print(f"  {x}")
             print()
+
+
+def _env(argv: list[str]) -> int:
+    """`mem env`: the resolved settings. With a name, the bare value, for `$(mem env store)`."""
+    import argparse
+    import json
+    import os
+
+    from claude_hybrid_memory import env, storegit
+
+    rows = {
+        "store": ("CLAUDE_MEMORY_STORE", env.STORE),
+        "history": (None, storegit.git_dir(env.STORE)),
+        "projects": ("CLAUDE_PROJECTS_DIR", env.PROJECTS),
+        "claude": ("CLAUDE_CONFIG_DIR", env.CLAUDE_DIR),
+        "model": ("CLAUDE_MEMORY_MODEL", env.MODEL),
+    }
+    ap = argparse.ArgumentParser(prog="mem env", description="Show where mem keeps things.")
+    ap.add_argument("name", nargs="?", choices=list(rows), help="print only this value")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    if a.name:
+        print(rows[a.name][1])
+        return 0
+    if a.json:
+        print(json.dumps({k: str(v) for k, (_, v) in rows.items()}, indent=1))
+        return 0
+    for name, (var, value) in rows.items():
+        how = "beside the store" if var is None else var
+        if var and not os.environ.get(var, "").strip():
+            how += " (not set, default)"
+        print(f"{name:<9} {value}\n{'':<9} {how}")
+    return 0
 
 
 def _install(argv: list[str]) -> int:
@@ -2082,6 +2116,8 @@ def main(argv: list[str] | None = None) -> int:
             from claude_hybrid_memory import verified
 
             return verified.backfill_main(args[1:])
+        if args[:1] == ["env"]:
+            return _env(args[1:])
         if args[:1] == ["install"]:
             return _install(args[1:])
         if args[:1] == ["migrate"]:

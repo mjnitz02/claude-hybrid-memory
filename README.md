@@ -75,6 +75,9 @@ mem audit               # check the result
 
 For `mem` in your own terminal too, clone the repo and run `uv tool install -e .` in it.
 
+**Want the store somewhere else?** Set `CLAUDE_MEMORY_STORE` before you run setup. That and the
+few other settings are in [`docs/commands.md`](docs/commands.md#settings).
+
 **Using Codex or Antigravity?** There is an untested, best-effort setup in
 [`docs/other-agents.md`](docs/other-agents.md). The store and `mem` work the same; the hooks do not carry over.
 

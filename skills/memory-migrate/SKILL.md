@@ -14,7 +14,7 @@ ambiguity about where a memory lives is the disease being cured.
 Read `docs/migration.md` and follow its nine steps in order. For several silos at once,
 use fast adoption instead (`docs/fast-adoption.md`, `mem migrate`).
 
-**This machine's map is the store itself**: `~/.claude/memory/MACHINE.md` and `ROUTER.md`
+**This machine's map is the store itself**: its `MACHINE.md` and `ROUTER.md`
 say what territories exist and how they relate. Then read `docs/format-spec.md` for the
 field rules.
 Then:

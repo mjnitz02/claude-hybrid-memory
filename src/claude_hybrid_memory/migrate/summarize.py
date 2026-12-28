@@ -25,9 +25,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 
+from claude_hybrid_memory.env import MODEL
 from claude_hybrid_memory.migrate import PROMPTS, workdir
 
-MODEL = "sonnet"
 JOBS = 4
 TIMEOUT = 180
 # The binary to run. Tests point this at a fake that answers from canned summaries.

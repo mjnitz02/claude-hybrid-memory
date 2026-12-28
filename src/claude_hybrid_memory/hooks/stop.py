@@ -39,7 +39,8 @@ import sys
 import time
 from pathlib import Path
 
-STORE = Path(os.environ.get("CLAUDE_MEMORY_STORE", Path.home() / ".claude" / "memory"))
+from claude_hybrid_memory.env import STORE
+
 WAIT_S = 60
 GRACE_S = 5
 MIN_TOOL_CALLS = 15

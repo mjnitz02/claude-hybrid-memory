@@ -16,10 +16,10 @@ up first). Without the plugin they are left alone: removing them would leave no 
 `--dev` loads a checkout as the plugin by symlinking it into ~/.claude/skills, which Claude
 Code loads as `hybrid-memory@skills-dir`, so edits are live. `task install` does that.
 
-It writes one file outside the store, ~/.claude/rules/claude-hybrid-memory.md. Not done
-here: editing MACHINE.md (only the user knows what is true of this box) or
-~/.claude/CLAUDE.md (theirs; it is read, never written), territories and silo migration
-(steps 4 and 5, which change where sessions read memory from).
+It writes one file outside the store, ~/.claude/rules/claude-hybrid-memory.md, and only where
+Claude Code's config directory exists. Not done here: editing MACHINE.md (only the user
+knows what is true of this box) or ~/.claude/CLAUDE.md (theirs; it is read, never written),
+territories and silo migration (steps 4 and 5, which change where sessions read memory from).
 """
 
 from __future__ import annotations
@@ -34,11 +34,12 @@ import time
 from pathlib import Path
 
 from claude_hybrid_memory import storegit
+from claude_hybrid_memory.env import CLAUDE_DIR as CLAUDE
+from claude_hybrid_memory.env import shown
 from claude_hybrid_memory.findings import ERROR, INFO, WARN, Finding
 from claude_hybrid_memory.hooks import session_start
 
 REPO = Path(__file__).resolve().parents[2]
-CLAUDE = session_start.CLAUDE_DIR
 PLUGIN = "hybrid-memory"
 MEM = REPO / "bin" / "mem"
 
@@ -139,7 +140,10 @@ def ensure_store(root: Path, repo: Path, dry: bool) -> list[Finding]:
         if dest.exists():
             continue
         if not dry:
-            dest.write_bytes((repo / "templates" / t).read_bytes())
+            text = (repo / "templates" / t).read_bytes()
+            if t == "MACHINE.md":  # it states where the store is
+                text = text.replace(b"~/.claude/memory", shown(root).encode())
+            dest.write_bytes(text)
         out.append(
             Finding(
                 INFO,
@@ -386,7 +390,12 @@ def ensure_rules(claude_md: Path, root: Path, dry: bool) -> list[Finding]:
     """Write the rules file that imports ALWAYS.md (setup.md step 3d). That import is the
     only way the layer reaches a session, since the hook's output is capped at 10,000 chars.
     `mem` owns the file, so a drifted one is rewritten. A CLAUDE.md that also imports the
-    layer loads it twice; that is reported, and CLAUDE.md is never written."""
+    layer loads it twice; that is reported, and CLAUDE.md is never written. With no config
+    directory there is no Claude Code to read the file, so none is made."""
+    config = claude_md.parent
+    if not config.is_dir() and config not in root.parents:
+        why = "no such directory, so no Claude Code here: rules file not written"
+        return [Finding(INFO, "install-rules-skipped", str(config), why)]
     rules = session_start.rules_path(claude_md)
     want = session_start.rules_text(root)
     out = []

@@ -51,8 +51,8 @@ import sys
 import time
 from pathlib import Path
 
-STORE = Path(os.environ.get("CLAUDE_MEMORY_STORE", Path.home() / ".claude" / "memory"))
-PROJECTS = Path(os.environ.get("CLAUDE_PROJECTS_DIR", Path.home() / ".claude" / "projects"))
+from claude_hybrid_memory.env import PROJECTS, STORE, shown
+
 TOOLS = {"Read": "read", "Write": "write", "Edit": "write"}
 SKIP = {"events", ".cache", ".git"}
 MAX_BASH_EVENTS = 40  # a sweep over a whole territory is one call, not a flood
@@ -62,9 +62,9 @@ WRITE_WINDOW_S = 660
 
 
 def _maybe_memory(raw: str) -> bool:
-    return (
-        str(STORE) in raw or ".claude/memory" in raw or (str(PROJECTS) in raw and "/memory" in raw)
-    )
+    # A command may spell the store `~/...` or `$HOME/...`, so match what follows the home too.
+    near = shown(STORE).removeprefix("~/")
+    return str(STORE) in raw or near in raw or (str(PROJECTS) in raw and "/memory" in raw)
 
 
 def main(t0: float | None = None) -> int:

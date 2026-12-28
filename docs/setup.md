@@ -96,6 +96,9 @@ Run `claude plugin validate .` by hand when the plugin files change; CI runs onl
 
 ## 1. Create the store
 
+The paths below are the defaults. To keep the store elsewhere, set the variables in
+`commands.md`, "Settings", first, and read the paths as what `mem env` prints.
+
     mkdir -p ~/.claude/memory/{standing,territories,archive}
     cd <this repo>
     cp templates/MACHINE.md  ~/.claude/memory/MACHINE.md
