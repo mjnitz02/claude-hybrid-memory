@@ -151,6 +151,14 @@ with paths replaced by placeholders. In short:
 well-used layer passes, and always-on rules share a 20,000-token budget, past which they become
 file pointers. A SessionStart system message carried a 28.6 KB layer whole.
 
+**Working on it.** `task install-agy` links your checkout to
+`~/.gemini/config/plugins/hybrid-memory` in place of an installed copy, so edits are live from
+the next session, the way `task install` works for Claude Code. If you installed the plugin
+before, run `agy plugin uninstall hybrid-memory` first: it will not replace a real directory.
+It also checks that `mem` on your PATH runs the checkout. `agy` loads a symlinked plugin
+(checked with `agy plugin list` on 1.6.4); a `plugins.json` entry pointing at the checkout did
+not load.
+
 **Checking a change.** Run `agy plugin validate .`, which should pass with three warnings (no
 `version`, `AGENTS.md` and `hooks/hooks.json` not loaded). For a live check that leaves your
 own setup alone:

@@ -15,6 +15,10 @@ up first). Without the plugin they are left alone: removing them would leave no 
 
 `--dev` loads a checkout as the plugin by symlinking it into ~/.claude/skills, which Claude
 Code loads as `hybrid-memory@skills-dir`, so edits are live. `task install` does that.
+`--dev --agent antigravity` symlinks it to where `agy plugin install` would copy it,
+~/.gemini/config/plugins/hybrid-memory, which Antigravity loads the same way (checked on agy
+1.6.4). `task install-agy` does that. Antigravity does not put the plugin's `bin/` on the
+agent's PATH, so it also says whether `mem` is reachable, and how to link it if not.
 
 It writes one file outside the store, ~/.claude/rules/claude-hybrid-memory.md, and only where
 Claude Code's config directory exists. Not done here: editing MACHINE.md (only the user
@@ -294,7 +298,13 @@ def ensure_git(root: Path, dry: bool, today: str) -> list[Finding]:
 
 def ensure_dev_link(repo: Path, claude: Path, dry: bool) -> list[Finding]:
     """`--dev`: symlink the checkout into ~/.claude/skills as the plugin itself."""
-    dest = claude / "skills" / PLUGIN
+    return link_checkout(
+        repo, claude / "skills" / PLUGIN, dry, f"loads as {PLUGIN}@skills-dir", "remove it"
+    )
+
+
+def link_checkout(repo: Path, dest: Path, dry: bool, loads: str, fix: str) -> list[Finding]:
+    """Symlink `dest` to the checkout, never replacing a real directory there."""
     if dest.is_symlink() and Path(os.path.realpath(dest)) == repo.resolve():
         return [Finding(INFO, "install-ok", str(dest), f"loads this checkout ({repo})")]
     if dest.exists() and not dest.is_symlink():
@@ -303,7 +313,8 @@ def ensure_dev_link(repo: Path, claude: Path, dry: bool) -> list[Finding]:
                 ERROR,
                 "install-dev-link",
                 str(dest),
-                f"exists and is not a symlink; left alone (wanted -> {repo})",
+                f"exists and is not a symlink; left alone (wanted -> {repo}). To load the "
+                f"checkout instead, {fix} and run this again",
             )
         ]
     if not dry:
@@ -316,30 +327,62 @@ def ensure_dev_link(repo: Path, claude: Path, dry: bool) -> list[Finding]:
             INFO,
             "install-dev-link",
             str(dest),
-            f"{'would link' if dry else 'linked'} -> {repo.resolve()}; loads as "
-            f"{PLUGIN}@skills-dir from the next session",
+            f"{'would link' if dry else 'linked'} -> {repo.resolve()}; {loads} "
+            "from the next session",
         )
     ]
 
 
-def antigravity_plugin() -> Path:
-    """Where `agy plugin install` puts this plugin (docs/antigravity.md)."""
-    return Path.home() / ".gemini" / "config" / "plugins" / PLUGIN
+# Where `agy plugin install` puts this plugin, and so where a dev link goes (antigravity.md).
+AGY_PLUGIN = Path.home() / ".gemini" / "config" / "plugins" / PLUGIN
+
+
+def ensure_agy_dev_link(repo: Path, agy: Path, dry: bool) -> list[Finding]:
+    """`--dev --agent antigravity`: the checkout as Antigravity's plugin, and `mem` on PATH."""
+    out = link_checkout(
+        repo,
+        agy,
+        dry,
+        "Antigravity loads it",
+        f"`agy plugin uninstall {PLUGIN}` (an installed copy lives there)",
+    )
+    on_path = shutil.which("mem")
+    if on_path and Path(os.path.realpath(on_path)) == (repo / "bin" / "mem").resolve():
+        out.append(Finding(INFO, "install-ok", on_path, "`mem` on PATH runs this checkout"))
+    else:
+        found = f"`mem` on PATH is {on_path}" if on_path else "no `mem` on PATH"
+        out.append(
+            Finding(
+                WARN,
+                "install-mem-path",
+                str(repo / "bin" / "mem"),
+                f"{found}, and Antigravity does not add the plugin's bin/ for the agent. "
+                f'Link it: ln -sf "{repo.resolve() / "bin" / "mem"}" ~/.local/bin/mem',
+            )
+        )
+    return out
 
 
 def ensure_plugin(
-    repo: Path, claude: Path, dry: bool, stamp: str, source: str | None = None
+    repo: Path,
+    claude: Path,
+    dry: bool,
+    stamp: str,
+    source: str | None = None,
+    agy: Path = AGY_PLUGIN,
+    agy_planned: bool = False,
 ) -> list[Finding]:
-    """The plugin must be there; once it is, the pre-plugin wiring must not be."""
+    """The plugin must be there; once it is, the pre-plugin wiring must not be.
+    `agy_planned`: a dry run that would link the checkout for Antigravity."""
     source = source or plugin_source(claude)
-    if not source and (antigravity_plugin() / ".antigravity-plugin" / "plugin.json").is_file():
+    if not source and (agy_planned or (agy / ".antigravity-plugin" / "plugin.json").is_file()):
         # Antigravity's install carries its own hooks and skills. Claude Code's pre-plugin
         # wiring stays put: removing it would leave Claude Code with no hooks at all.
         return [
             Finding(
                 INFO,
                 "install-ok",
-                str(antigravity_plugin()),
+                str(agy),
                 "plugin present (antigravity); not installed for Claude Code",
             )
         ]
@@ -584,16 +627,23 @@ def run(
     mem: Path = MEM,
     dry: bool = False,
     dev: bool = False,
+    agent: str = "claude",
+    agy: Path = AGY_PLUGIN,
 ) -> list[Finding]:
     now = dt.datetime.now()
-    link = ensure_dev_link(repo, claude, dry) if dev else []
+    claude_dev = dev and agent == "claude"
+    link = ensure_dev_link(repo, claude, dry) if claude_dev else []
+    if dev and agent == "antigravity":
+        link = ensure_agy_dev_link(repo, agy, dry)
     # a dry run that would link the checkout counts it as present
-    source = "skills-dir" if dev and dry else None
+    source = "skills-dir" if claude_dev and dry else None
+    agy_planned = dev and dry and agent == "antigravity"
+    stamp = now.strftime("%Y%m%d-%H%M%S")
     out = (
         ensure_store(root, repo, dry)
         + ensure_git(root, dry, now.date().isoformat())
         + link
-        + ensure_plugin(repo, claude, dry, now.strftime("%Y%m%d-%H%M%S"), source)
+        + ensure_plugin(repo, claude, dry, stamp, source, agy, agy_planned)
         + ensure_rules(claude / "CLAUDE.md", root, dry)
     )
     if dry or any(f.level == ERROR for f in out):

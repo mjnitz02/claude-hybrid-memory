@@ -40,7 +40,7 @@ Store history (the store's own git; never run git on it directly)
 
 Setup and hooks
     mem env [store|history|projects|claude|model]   # where things are, and what set it
-    mem install [--dry-run] [--dev]
+    mem install [--dry-run] [--dev [--agent claude|antigravity]]
     mem hook session-start | post-tool | stop | session-end [--root DIR]
              [--agent claude|antigravity]
     mem migrate inventory | summarize | summaries | map | apply | undo | volatility
@@ -577,7 +577,14 @@ def _install(argv: list[str]) -> int:
     ap.add_argument(
         "--dev",
         action="store_true",
-        help="load --repo as the plugin, via a symlink in ~/.claude/skills",
+        help="load --repo as the plugin: a symlink in ~/.claude/skills, or with --agent "
+        f"antigravity, at {install.AGY_PLUGIN}",
+    )
+    ap.add_argument(
+        "--agent",
+        choices=("claude", "antigravity"),
+        default="claude",
+        help="which agent --dev links the checkout for (default claude)",
     )
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
@@ -588,7 +595,8 @@ def _install(argv: list[str]) -> int:
         )
         return 2
     return report(
-        install.run(a.root, a.repo, a.claude_dir, a.mem.absolute(), a.dry_run, a.dev), a.json
+        install.run(a.root, a.repo, a.claude_dir, a.mem.absolute(), a.dry_run, a.dev, a.agent),
+        a.json,
     )
 
 
