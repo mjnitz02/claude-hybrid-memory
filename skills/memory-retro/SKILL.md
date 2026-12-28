@@ -36,9 +36,10 @@ its window and never ran `mem verified` on it. Open the few `live` ones and chec
 claim held; a claim that drifted goes in the plan. Zero `verified` events across two retros is
 a finding about the directive. The retro checks no claims in bulk.
 
-**The `tail` is the step a retrospective skips.** The layer reaches a session through
-`~/.claude/rules/claude-hybrid-memory.md`, which imports `ALWAYS.md`; the SessionStart hook
-prints only the short `MEMORY STATUS` block. `mem audit` covers the numbers
+**The `tail` is the step a retrospective skips.** In Claude Code the layer reaches a session
+through `~/.claude/rules/claude-hybrid-memory.md`, which imports `ALWAYS.md`; the SessionStart
+hook prints only the short `MEMORY STATUS` block. In Antigravity the SessionStart hook hands
+over `ALWAYS.md` itself, after that block. `mem audit` covers the numbers
 (`budget-not-imported`, `budget-imported-twice`, `budget-always-stale`, `budget-truncating`).
 Then look: this session is itself a fresh session, so check that the lines `tail` printed are
 in your own context, once. On 2026-10-02 the layer had been ~19% past `MAX_CHARS` for three
@@ -51,8 +52,8 @@ Everything you would change goes into one plan. Sources:
 
 - **Every queue item.** What each type takes to drop, and its subagent directive, is in
   [`queue-items.md`](queue-items.md): read it now. Decide each item; when deciding means
-  reading a large file, hand it to an Agent with `model: sonnet` and the type's directive, and
-  read only the answer.
+  reading a large file, hand it to a subagent (in Claude Code, an Agent with `model: sonnet`)
+  with the type's directive, and read only the answer.
 - **Every audit WARN and ERROR** not declined with a reason that still holds. A warning that
   bothers you is a fix. A whole category that is never worth acting on is a defect in the
   tool: the plan records it as a repo fix (a `meta/claude-memory` memory, like the
@@ -87,15 +88,17 @@ and every judgment question has a plan line or a decline with its reason.
 7. **What did I re-derive?** From direct evidence only: something re-derived that a memory
    should have supplied, or a user correction on something previously established. No
    evidence means `unknown`, a legitimate answer. Never build or run a transcript-mining
-   detector over `~/.claude/history.jsonl` for it: repeated reads are normal work, so it emits
-   confident nonsense (`feedback-no-manufactured-insight`, `feedback_approach`). Anything
-   inferred gets `confidence: inferred` and is labeled as your hypothesis.
+   detector over the transcript history (`~/.claude/history.jsonl` or your agent's) for it:
+   repeated reads are normal work, so it emits confident nonsense
+   (`feedback-no-manufactured-insight`, `feedback_approach`). Anything inferred gets
+   `confidence: inferred` and is labeled as your hypothesis.
 
 ## 3. Ask once
 
 Show the plan as a numbered checklist grouped by kind (splits, descriptions, merges, archives,
 promotions, field fixes, repo fixes), each line one change, with a size: how many changes, how
-many need a subagent, and a rough sense of the time. Then ask with `AskUserQuestion`:
+many need a subagent, and a rough sense of the time. Then ask the user once (with
+`AskUserQuestion` in Claude Code, `ask_question` in Antigravity, or plain text if unavailable):
 
 - **Go ahead?** Options: fix all of it (recommended); only the mechanical fixes; not now.
   "Not now" still records the plan in RETRO.md under Pending, so the next run starts from it.
@@ -153,4 +156,5 @@ and the answer to question 7. Update `last_retrospective:` in `ROUTER.md`, which
 hook's overdue line.
 
 Report to the user in a few lines: what changed, what was declined and why, and anything still
-waiting. The store commits itself at session end.
+waiting. The store commits itself (in Claude Code at session end, in Antigravity at the end
+of each turn); with neither hook, run `mem render && mem commit`.

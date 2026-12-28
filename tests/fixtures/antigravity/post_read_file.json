@@ -1,0 +1,23 @@
+{
+  "artifactDirectoryPath": "{home}/.gemini/antigravity-cli/brain/7da12d52-bc7b-464f-b40d-a4bd616f5d8a",
+  "conversationId": "7da12d52-bc7b-464f-b40d-a4bd616f5d8a",
+  "cwd": "{ws}",
+  "error": "",
+  "hookEventName": "PostToolUse",
+  "lastUserInput": "(the test prompt, omitted)",
+  "modelName": "gemini-helium-low",
+  "result": "Showing lines 1-11 of 11\n---\nname: kit-sync-design\nkind: territory\nsupersedes: kit-sync-v1\ndescription: The current sync architecture; start here.\nstatus: IN FLIGHT\nlast_verified: 2026-08-01\n---\n\nUses [[lab-ssh-read-only]] and [[kit-missing-note]].\nTemplate syntax [[ var ]] and prose [[override]] are not links.",
+  "rootConversationId": "7da12d52-bc7b-464f-b40d-a4bd616f5d8a",
+  "stepIdx": 5,
+  "toolCall": {
+    "args": {
+      "Path": "{store}/territories/console/kit/kit-sync-design.md"
+    },
+    "id": "call_5439125302450965439",
+    "name": "read_file"
+  },
+  "transcriptPath": "{home}/.gemini/antigravity-cli/brain/7da12d52-bc7b-464f-b40d-a4bd616f5d8a/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "{ws}"
+  ]
+}

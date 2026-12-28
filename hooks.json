@@ -1,0 +1,30 @@
+{
+  "hybrid-memory": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "./bin/mem hook session-start --agent antigravity",
+        "timeout": 60
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "view_file|read_file|write_to_file|write_file|replace_file_content|edit_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./bin/mem hook post-tool --agent antigravity",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "./bin/mem hook stop --agent antigravity",
+        "timeout": 30
+      }
+    ]
+  }
+}

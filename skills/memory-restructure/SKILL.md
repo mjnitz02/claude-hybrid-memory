@@ -130,4 +130,5 @@ A disappears and nothing replaces it. Each memory goes to an existing territory 
 No new audit errors, and no `silo-dangling` in status. Report what moved where, which
 silos were relinked or left unlinked, what head prose was merged or dropped, and the
 checkpoint commits. Then update the routers' `PULL WHEN` text if the reshape changed what
-a territory is for. The store commits itself at session end.
+a territory is for. The store commits itself (in Claude Code at session end, in Antigravity
+at the end of each turn); with neither hook, run `mem render && mem commit`.

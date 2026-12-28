@@ -16,8 +16,8 @@ Write down what a future session needs from this one, then say what changed.
      with evidence;
    - **open thread**: work left unfinished, and exactly where it stopped.
 
-   Keep only what a future session could not get from the repo, its git history or
-   `CLAUDE.md`. Done when every item is listed.
+   Keep only what a future session could not get from the repo, its git history or its
+   instruction files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`). Done when every item is listed.
 2. **Write.** For each item, `mem find` first. Edit the memory that already covers it,
    `mem supersede` one it overturns, and `mem new` only what no memory holds yet. Done when
    every listed item is in a memory, or you have decided it is not worth keeping.

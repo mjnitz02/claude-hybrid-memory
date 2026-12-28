@@ -190,6 +190,15 @@ def test_budget_checks_delivery_not_just_tokens(fx: Fixture, tmp_path: Path, mon
     assert audit.budget.check_delivery(fx.store, md) == []
 
 
+def test_no_claude_code_means_no_import_to_check(fx: Fixture, tmp_path: Path):
+    # an Antigravity- or Codex-only machine: the layer reaches sessions another way
+    from claude_hybrid_memory.hooks import session_start
+
+    session_start.write_always(fx.store)
+    md = tmp_path / "no-claude" / "CLAUDE.md"
+    assert "budget-not-imported" not in codes(audit.budget.check_delivery(fx.store, md))
+
+
 def test_a_silo_whose_territory_was_renamed_is_an_error(fx: Fixture):
     # A territory renamed by hand, its silo not repointed: exists() follows the dead link,
     # so the audit used to say nothing.

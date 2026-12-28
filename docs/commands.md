@@ -34,8 +34,8 @@ variable set it; `mem env store` prints one value, for scripts.
   different stores and nothing warns you; run `mem env` in each to compare. A shell profile
   (`~/.zshrc`, `~/.bashrc`; user environment variables on Windows) covers terminals and the
   agents started from them. An app opened from the desktop may not read it, so use the agent's
-  own settings as well: for Claude Code, `env` in `~/.claude/settings.json`; for others, see
-  `other-agents.md`.
+  own settings as well: for Claude Code, `env` in `~/.claude/settings.json`; for Antigravity,
+  `antigravity.md`; for Codex, `other-agents.md`.
 
 **Moving a store you already have.** Every linked repo points at the old path, so leave a
 link there:
@@ -130,6 +130,11 @@ The plugin declares four hooks in `hooks/hooks.json`:
   marked `mem quiet`, or with `CLAUDE_MEMORY_NUDGE=0`. `mem events stats` counts its nudges
   and how many led to a write.
 - `SessionEnd` re-renders indexes and commits the store.
+
+In Antigravity the plugin's root `hooks.json` runs the same commands with `--agent antigravity`:
+session start also hands over `ALWAYS.md` and the territory's `MEMORY.md`, a write's note is
+appended to the tool's result, and `Stop` re-renders and commits at the end of every turn in
+place of the idle check. Details in [`antigravity.md`](antigravity.md#how-it-works).
 
 To see exactly what a session is handed:
 

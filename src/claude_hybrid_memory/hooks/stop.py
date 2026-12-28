@@ -1,5 +1,7 @@
 """Stop hook (`mem hook stop`, async with asyncRewake): the idle memory check.
 
+In Antigravity (`--agent antigravity`) it is the end-of-turn commit instead: `turn_end`.
+
 When a session that did real work goes idle, wake it once to ask whether memory needs an
 update. Without it the user has to type "can you update your memory?": they did in 27 of the 83
 sessions with 15+ tool calls that were on disk on 2026-12-18.
@@ -54,7 +56,9 @@ NUDGE = (
 )
 
 
-def main(sleep=time.sleep) -> int:
+def main(sleep=time.sleep, agent: str = "claude") -> int:
+    if agent == "antigravity":
+        return turn_end()
     if headless(os.environ):
         return 0
     try:
@@ -94,6 +98,33 @@ def main(sleep=time.sleep) -> int:
     )
     print(NUDGE.format(wait=WAIT_S, tools=tools, prompts=prompts), file=sys.stderr)
     return 2
+
+
+def turn_end() -> int:
+    """Antigravity's Stop: re-render and commit, as SessionEnd does in Claude Code.
+
+    Antigravity has no SessionEnd event, and its hooks run in the foreground (no
+    `asyncRewake`), so the idle check cannot wait there. Stop fires at the end of every turn,
+    so the store is committed per turn instead of per session: about 0.15 s on a 15 MB store,
+    and nothing when the turn left the store unchanged. Always answers `{}`, which lets the
+    turn end; a "continue" would start another model call."""
+    try:
+        data = json.loads(sys.stdin.read() or "{}")
+    except ValueError:
+        data = {}
+    try:
+        store = Path(os.path.realpath(STORE))
+        if (store / "territories").is_dir():
+            from claude_hybrid_memory import render, storegit
+
+            try:
+                render.render_all(store)
+            except Exception:
+                pass  # a broken render must not cost the turn its commit
+            storegit.commit(store, "turn end (antigravity)", data.get("conversationId") or "")
+    finally:
+        print("{}")
+    return 0
 
 
 def headless(env) -> bool:

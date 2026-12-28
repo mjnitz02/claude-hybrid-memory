@@ -1,0 +1,25 @@
+{
+  "artifactDirectoryPath": "{home}/.gemini/antigravity-cli/brain/7da12d52-bc7b-464f-b40d-a4bd616f5d8a",
+  "conversationId": "7da12d52-bc7b-464f-b40d-a4bd616f5d8a",
+  "cwd": "{ws}",
+  "error": "",
+  "hookEventName": "PostToolUse",
+  "lastUserInput": "(the test prompt, omitted)",
+  "modelName": "gemini-helium-low",
+  "result": "Made 1 replacement in {ws}/notes.txt starting at line 1 (+1/-1 lines).",
+  "rootConversationId": "7da12d52-bc7b-464f-b40d-a4bd616f5d8a",
+  "stepIdx": 7,
+  "toolCall": {
+    "args": {
+      "Path": "{ws}/notes.txt",
+      "Replacement": "goodbye",
+      "Target": "hello"
+    },
+    "id": "call_16668740426823818057",
+    "name": "edit_file"
+  },
+  "transcriptPath": "{home}/.gemini/antigravity-cli/brain/7da12d52-bc7b-464f-b40d-a4bd616f5d8a/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "{ws}"
+  ]
+}

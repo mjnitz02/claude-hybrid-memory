@@ -154,6 +154,7 @@ class Fixture:
         e["PYTHONPATH"] = str(SRC)  # `mem_cmd` runs with site-packages off
         # set inside a Claude Code session; `mem new` writes it, so tests opt in explicitly
         e.pop("CLAUDE_CODE_SESSION_ID", None)
+        e.pop("ANTIGRAVITY_CONVERSATION_ID", None)
         return e
 
 
