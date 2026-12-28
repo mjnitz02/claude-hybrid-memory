@@ -42,6 +42,7 @@ Setup and hooks
     mem env [store|history|projects|claude|model]   # where things are, and what set it
     mem install [--dry-run] [--dev]
     mem hook session-start | post-tool | stop | session-end [--root DIR]
+             [--agent claude|antigravity]
     mem migrate inventory | summarize | summaries | map | apply | undo | volatility
 
 Exit codes: 0 clean, 1 findings at error level, 2 tool error.
@@ -52,13 +53,16 @@ from __future__ import annotations
 import sys
 
 HOOKS = ("session-start", "post-tool", "stop", "session-end")
+AGENTS = ("claude", "antigravity")
 
 
 def _hook(args: list[str], t0: float | None = None) -> int:
     """Run a hook. Never breaks a session: any failure exits 0 with nothing printed.
 
     `--root DIR` points it at another store (CLAUDE_MEMORY_STORE, which the hook modules
-    read on import), so a scratch store can be exercised end to end."""
+    read on import), so a scratch store can be exercised end to end. `--agent antigravity`
+    is how the plugin's root hooks.json runs them in Antigravity: its payload and reply
+    shapes differ (hooks/antigravity.py). Without it, the hook speaks Claude Code's."""
     try:
         if "--root" in args:
             import os
@@ -67,18 +71,26 @@ def _hook(args: list[str], t0: float | None = None) -> int:
             if i + 1 < len(args):
                 os.environ["CLAUDE_MEMORY_STORE"] = args[i + 1]
             args = args[:i] + args[i + 2 :]
+        agent = "claude"
+        if "--agent" in args:
+            i = args.index("--agent")
+            agent = args[i + 1] if i + 1 < len(args) else ""
+            args = args[:i] + args[i + 2 :]
+        if agent not in AGENTS:
+            print(f"mem hook: unknown agent {agent!r}; known: {', '.join(AGENTS)}", file=sys.stderr)
+            return 0
         if args == ["session-start"]:
             from claude_hybrid_memory.hooks import session_start
 
-            return session_start.main()
+            return session_start.main(agent)
         if args == ["post-tool"]:
             from claude_hybrid_memory.hooks import post_tool
 
-            return post_tool.main(t0)
+            return post_tool.main(t0, agent)
         if args == ["stop"]:
             from claude_hybrid_memory.hooks import stop
 
-            return stop.main()
+            return stop.main(agent=agent)
         if args == ["session-end"]:
             from claude_hybrid_memory.hooks import session_end
 
@@ -1027,9 +1039,9 @@ def _storegit(argv: list[str]) -> int:
         return 2
 
     if cmd == "commit":
-        r = storegit.commit(
-            root, "mem commit", os.environ.get("CLAUDE_CODE_SESSION_ID", ""), a.subject
-        )
+        from claude_hybrid_memory.env import session_id
+
+        r = storegit.commit(root, "mem commit", session_id(), a.subject)
         if a.json:
             print(json.dumps(r.__dict__))
         else:
@@ -1574,6 +1586,7 @@ def _log(root, event: str, path: str, tool: str, **extra) -> None:
     import os
 
     from claude_hybrid_memory import events
+    from claude_hybrid_memory.env import session_id
 
     try:
         events.append(
@@ -1582,7 +1595,7 @@ def _log(root, event: str, path: str, tool: str, **extra) -> None:
                 "event": event,
                 "path": path,
                 "tool": tool,
-                "session": os.environ.get("CLAUDE_CODE_SESSION_ID", ""),
+                "session": session_id(),
                 "cwd": os.getcwd(),
                 **extra,
             },

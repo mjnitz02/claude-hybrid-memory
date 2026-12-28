@@ -1,0 +1,24 @@
+{
+  "artifactDirectoryPath": "{home}/.gemini/antigravity-cli/brain/7da12d52-bc7b-464f-b40d-a4bd616f5d8a",
+  "conversationId": "7da12d52-bc7b-464f-b40d-a4bd616f5d8a",
+  "cwd": "{ws}",
+  "error": "",
+  "hookEventName": "PostToolUse",
+  "lastUserInput": "(the test prompt, omitted)",
+  "modelName": "gemini-helium-low",
+  "result": "Created file.",
+  "rootConversationId": "7da12d52-bc7b-464f-b40d-a4bd616f5d8a",
+  "stepIdx": 9,
+  "toolCall": {
+    "args": {
+      "Content": "---\nname: kit-sync-architecture\ndescription: The current sync architecture; start here for the nightly design.\n---",
+      "Path": "{store}/territories/console/kit/kit-sync-architecture.md"
+    },
+    "id": "call_12086202463786091188",
+    "name": "write_file"
+  },
+  "transcriptPath": "{home}/.gemini/antigravity-cli/brain/7da12d52-bc7b-464f-b40d-a4bd616f5d8a/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "{ws}"
+  ]
+}

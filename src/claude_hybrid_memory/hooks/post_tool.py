@@ -1,5 +1,8 @@
 """PostToolUse hook (`mem hook post-tool`, matcher Read|Write|Edit|Bash|PowerShell): usage events.
 
+In Antigravity (`--agent antigravity`) the same work runs on its file and shell tools, after
+hooks/antigravity.py translates the payload; a note rides on the tool's result there.
+
 This fires on every Read, Write, Edit and Bash call in every session, store or not, because
 matchers select tools, not paths. So the hot path is the rejection: stdin is checked for the
 store's own path strings before it is even parsed, and nothing heavier than `json` is
@@ -67,7 +70,7 @@ def _maybe_memory(raw: str) -> bool:
     return str(STORE) in raw or near in raw or (str(PROJECTS) in raw and "/memory" in raw)
 
 
-def main(t0: float | None = None) -> int:
+def main(t0: float | None = None, agent: str = "claude") -> int:
     t0 = time.perf_counter() if t0 is None else t0
     raw = sys.stdin.read()
     if sys.platform == "win32":
@@ -75,26 +78,44 @@ def main(t0: float | None = None) -> int:
 
         raw = slashes(raw)
     # Memory is reached either directly or through a silo symlink under projects/.
-    if not _maybe_memory(raw):
-        return 0
+    note = _handle(raw, t0, agent) if _maybe_memory(raw) else ""
+    if agent == "antigravity":
+        import json
+
+        from claude_hybrid_memory.hooks import antigravity
+
+        try:
+            original = json.loads(raw)
+        except ValueError:
+            original = {}
+        print(antigravity.post_tool(note, original))
+    elif note:
+        _say(note)
+    return 0
+
+
+def _handle(raw: str, t0: float, agent: str) -> str:
+    """Log the call if it touched memory; the advisory note for the session, if any."""
     import json
 
     data = json.loads(raw)
+    if agent == "antigravity":
+        from claude_hybrid_memory.hooks import antigravity
+
+        data = antigravity.to_claude(data)
     if data.get("tool_name") in ("Bash", "PowerShell"):
         return _bash(data, t0)
     event = TOOLS.get(data.get("tool_name", ""))
     path = (data.get("tool_input") or {}).get("file_path") or ""
     if not event or not path.endswith(".md"):
-        return 0
+        return ""
     store = Path(os.path.realpath(STORE))
     real = Path(os.path.realpath(path))
     if store not in real.parents:
-        if event == "write" and (note := _stray(Path(path), real)):
-            _say(note)
-        return 0
+        return _stray(Path(path), real) if event == "write" else ""
     rel = real.relative_to(store)
     if rel.parts[0] in SKIP:
-        return 0
+        return ""
 
     from claude_hybrid_memory import events
 
@@ -108,15 +129,13 @@ def main(t0: float | None = None) -> int:
         {
             "event": event,
             "path": str(rel),
-            "tool": data["tool_name"],
+            "tool": data.get("agent_tool") or data["tool_name"],
             "session": data.get("session_id", ""),
             "cwd": data.get("cwd", ""),
             "ms": round((time.perf_counter() - t0) * 1000, 1),
         },
     )
-    if hint:
-        _say(hint)
-    return 0
+    return hint
 
 
 def _say(note: str) -> None:
@@ -149,12 +168,12 @@ def _stray(path: Path, real: Path) -> str:
     )
 
 
-def _bash(data: dict, t0: float) -> int:
+def _bash(data: dict, t0: float) -> str:
     from claude_hybrid_memory import events
 
     store = Path(os.path.realpath(STORE))
     cmd = (data.get("tool_input") or {}).get("command") or ""
-    tool = data["tool_name"]
+    tool = data.get("agent_tool") or data["tool_name"]
     found = bash_events(cmd, data.get("cwd", ""), store)
     for event, rel in found[:MAX_BASH_EVENTS]:
         events.append(
@@ -169,9 +188,7 @@ def _bash(data: dict, t0: float) -> int:
             },
         )
     notes = [n for event, rel in found if event == "write" and (n := _stub(store, rel))]
-    if notes:
-        _say("\n\n".join(notes))
-    return 0
+    return "\n\n".join(notes)
 
 
 def _stub(store: Path, rel: str) -> str:

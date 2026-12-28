@@ -1,0 +1,18 @@
+{
+  "artifactDirectoryPath": "{home}/.gemini/antigravity-cli/brain/7da12d52-bc7b-464f-b40d-a4bd616f5d8a",
+  "continuationActive": false,
+  "conversationId": "7da12d52-bc7b-464f-b40d-a4bd616f5d8a",
+  "cwd": "{ws}",
+  "error": "",
+  "executionNum": 0,
+  "fullyIdle": true,
+  "hookEventName": "Stop",
+  "lastUserInput": "(the test prompt, omitted)",
+  "modelName": "gemini-helium-low",
+  "rootConversationId": "7da12d52-bc7b-464f-b40d-a4bd616f5d8a",
+  "terminationReason": "NO_TOOL_CALL",
+  "transcriptPath": "{home}/.gemini/antigravity-cli/brain/7da12d52-bc7b-464f-b40d-a4bd616f5d8a/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "{ws}"
+  ]
+}

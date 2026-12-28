@@ -17,7 +17,7 @@ or `--status` (which implies one), unless the memory is a `--record`: the writin
 knows best whether it is recording state or a fact, and that is what sets how long a later
 session can act on the claim before checking it (verify-on-use, docs/direction.md).
 
-It also writes `originSessionId:` from `CLAUDE_CODE_SESSION_ID` when the session sets it. That is
+It also writes `originSessionId:` from the session id (`env.session_id`) when there is one. That is
 Claude Code's provenance receipt: the harness stamps any file under `projects/*/memory/` that
 lacks one, folding every key but name/description under `metadata:`, and only dates a file that
 has one (fix.HARNESS_RECEIPT). With it, a later harness edit leaves the memory flat.
@@ -36,6 +36,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from claude_hybrid_memory.env import session_id
 from claude_hybrid_memory.spec import ROLES, SLUG_RE, STATUSES, VOLATILITIES
 
 DEFAULT_ROLE = "reference"
@@ -186,7 +187,7 @@ def make(
             volatility=volatility,
             status=status,
             record=record,
-            session=os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip() or None,
+            session=session_id() or None,
         )
         + "\n"
         + body.strip("\n")

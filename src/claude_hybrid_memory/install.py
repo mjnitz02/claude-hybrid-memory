@@ -58,6 +58,20 @@ HOOKS = {
     "SessionEnd": (None, "session-end"),
 }
 
+# event -> (matcher, hook name, timeout): what the root hooks.json declares for Antigravity,
+# which runs each with `--agent antigravity` from the plugin directory. The matcher is the one
+# Antigravity's own importer writes for Read|Write|Edit|Bash (checked on agy 1.6.4). There is
+# no SessionEnd there; Stop commits at the end of each turn instead.
+ANTIGRAVITY_HOOKS = {
+    "SessionStart": (None, "session-start", 60),
+    "PostToolUse": (
+        "view_file|read_file|write_to_file|write_file|replace_file_content|edit_file|run_command",
+        "post-tool",
+        10,
+    ),
+    "Stop": (None, "stop", 30),
+}
+
 
 def is_ours(hook: dict, name: str) -> bool:
     """A settings.json hook entry that runs `mem hook <name>`, in either the args or the
@@ -308,11 +322,27 @@ def ensure_dev_link(repo: Path, claude: Path, dry: bool) -> list[Finding]:
     ]
 
 
+def antigravity_plugin() -> Path:
+    """Where `agy plugin install` puts this plugin (docs/antigravity.md)."""
+    return Path.home() / ".gemini" / "config" / "plugins" / PLUGIN
+
+
 def ensure_plugin(
     repo: Path, claude: Path, dry: bool, stamp: str, source: str | None = None
 ) -> list[Finding]:
     """The plugin must be there; once it is, the pre-plugin wiring must not be."""
     source = source or plugin_source(claude)
+    if not source and (antigravity_plugin() / ".antigravity-plugin" / "plugin.json").is_file():
+        # Antigravity's install carries its own hooks and skills. Claude Code's pre-plugin
+        # wiring stays put: removing it would leave Claude Code with no hooks at all.
+        return [
+            Finding(
+                INFO,
+                "install-ok",
+                str(antigravity_plugin()),
+                "plugin present (antigravity); not installed for Claude Code",
+            )
+        ]
     if not source:
         return [
             Finding(

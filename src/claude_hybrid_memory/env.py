@@ -34,6 +34,16 @@ PROJECTS_SET = bool(os.environ.get("CLAUDE_PROJECTS_DIR", "").strip())
 MODEL = os.environ.get("CLAUDE_MEMORY_MODEL", "").strip() or "sonnet"
 
 
+def session_id() -> str:
+    """The session running this command, for provenance and the events log: Claude Code's
+    `CLAUDE_CODE_SESSION_ID`, else the conversation id Antigravity gives every command it
+    runs (`ANTIGRAVITY_CONVERSATION_ID`). Empty in a plain terminal."""
+    for name in ("CLAUDE_CODE_SESSION_ID", "ANTIGRAVITY_CONVERSATION_ID"):
+        if value := os.environ.get(name, "").strip():
+            return value
+    return ""
+
+
 def shown(p: Path) -> str:
     """`p` for a message or a generated file: `~/...` when it is under the home directory."""
     try:

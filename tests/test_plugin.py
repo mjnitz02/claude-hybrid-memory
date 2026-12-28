@@ -56,9 +56,42 @@ def test_hooks_json_runs_each_mem_hook_through_the_shim():
         assert hook["timeout"] == (60 if event == "SessionStart" else 10)
 
 
+def test_antigravity_manifest_names_the_same_plugin():
+    claude = load(MANIFEST / "plugin.json")
+    ag = load(REPO / ".antigravity-plugin" / "plugin.json")
+    assert ag["name"] == install.PLUGIN
+    assert {k: ag[k] for k in ("author", "homepage", "repository")} == {
+        k: claude[k] for k in ("author", "homepage", "repository")
+    }
+    assert "version" not in ag  # every commit on main is a release here too
+    assert (REPO / ag["logo"]).is_file()
+
+
+def test_antigravity_hooks_json_runs_each_mem_hook_with_the_agent_flag():
+    """`agy plugin validate` is not run here either; it is run by hand (antigravity.md)."""
+    [(group, hooks)] = load(REPO / "hooks.json").items()
+    assert group == install.PLUGIN and set(hooks) == set(install.ANTIGRAVITY_HOOKS)
+    for event, (matcher, name, timeout) in install.ANTIGRAVITY_HOOKS.items():
+        if matcher:  # tool events wrap their handlers in a matcher group
+            [g] = hooks[event]
+            assert g["matcher"] == matcher
+            [hook] = g["hooks"]
+        else:  # the others are flat: Antigravity reads a matcher wrapper as a bad handler
+            [hook] = hooks[event]
+            assert "hooks" not in hook
+        # hooks run in the plugin directory, and ${...} is not substituted there
+        assert hook == {
+            "type": "command",
+            "command": f"./bin/mem hook {name} --agent antigravity",
+            "timeout": timeout,
+        }
+
+
 def test_no_directory_a_plugin_would_misread():
     # agents/ loads as subagents; mem's claude -p prompts live in prompts/
     assert not (REPO / "agents").exists() and (REPO / "prompts").is_dir()
+    # Antigravity loads a plugin's rules/ into every session
+    assert not (REPO / "rules").exists()
     assert os.access(REPO / "bin" / "mem", os.X_OK)
 
 

@@ -35,7 +35,9 @@ skill symlinks. In a checkout they work on, it is `task install` (`mem install -
 instead. It writes `~/.claude/rules/claude-hybrid-memory.md` (step 3d) and never edits
 `~/.claude/CLAUDE.md`. If it warns `install-imported-twice`, hand the user the `# Memory` block
 to delete from their `CLAUDE.md`; do not edit it yourself. If it warns `install-no-plugin`,
-the plugin is not installed: say so and stop.
+the plugin is not installed: say so and stop. In Antigravity there is no rules file to
+check: the plugin's SessionStart hook hands over the layer (`docs/antigravity.md`), and
+`mem install` reports the plugin as present there.
 
 ## Rules
 

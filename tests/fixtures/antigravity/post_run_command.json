@@ -1,0 +1,25 @@
+{
+  "artifactDirectoryPath": "{home}/.gemini/antigravity-cli/brain/7da12d52-bc7b-464f-b40d-a4bd616f5d8a",
+  "conversationId": "7da12d52-bc7b-464f-b40d-a4bd616f5d8a",
+  "cwd": "{ws}",
+  "error": "",
+  "hookEventName": "PostToolUse",
+  "lastUserInput": "(the test prompt, omitted)",
+  "modelName": "gemini-helium-low",
+  "result": "Command exited with code 0.\n\nCommand output:\nwrote territories/console/kit/e2e-check.md, but console/kit/MEMORY.md is hand-written: its line was appended at the end. Move the line under the right heading, or adopt the index with `mem render console/kit --adopt`.\r\n",
+  "rootConversationId": "7da12d52-bc7b-464f-b40d-a4bd616f5d8a",
+  "stepIdx": 11,
+  "toolCall": {
+    "args": {
+      "CommandLine": "printf 'Checked from Antigravity.\\n' | mem new e2e-check -d 'End to end check from Antigravity' -v live",
+      "WaitMsBeforeAsync": 5000,
+      "toolSummary": "Create e2e-check memory note"
+    },
+    "id": "call_3088870974162387033",
+    "name": "run_command"
+  },
+  "transcriptPath": "{home}/.gemini/antigravity-cli/brain/7da12d52-bc7b-464f-b40d-a4bd616f5d8a/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "{ws}"
+  ]
+}

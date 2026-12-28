@@ -441,8 +441,12 @@ def output_size(store: Path, cwd: Path, claude_md: Path = CLAUDE_MD) -> int:
     return len(output(store, cwd, claude_md, write=False))
 
 
-def output(store: Path, cwd: Path, claude_md: Path = CLAUDE_MD, write: bool = True) -> str:
-    """What the hook injects: status only, which must stay under HOOK_OUTPUT_LIMIT.
+def output(
+    store: Path, cwd: Path, claude_md: Path = CLAUDE_MD, write: bool = True, agent: str = "claude"
+) -> str:
+    """What the hook injects. For Claude Code, status only, which must stay under
+    HOOK_OUTPUT_LIMIT. For Antigravity, the status and then the layer and this territory's
+    MEMORY.md themselves, since nothing else loads them there (see `layer_for_agent`).
 
     With `write` False nothing is written and the stale note is counted as if it fired."""
     if not store.is_dir():
@@ -453,7 +457,15 @@ def output(store: Path, cwd: Path, claude_md: Path = CLAUDE_MD, write: bool = Tr
     notes = []
     stale = write_always(store) if write else True
     always = store / ALWAYS
-    if always.is_file() and not imported(store, claude_md):
+    claude = agent == "claude"
+    if not claude:
+        notes.append(
+            "The always-loaded layer (ALWAYS.md) and this directory's territory index follow "
+            "this status. Read and write memory with `mem` (`mem find`, `mem show`, `mem new`); "
+            "where the memory names a Claude Code tool or skill you do not have, use your own "
+            "equivalent. The store commits itself at the end of each turn."
+        )
+    elif always.is_file() and not imported(store, claude_md):
         # No config dir means no Claude Code: nothing to repair, just a file to read.
         repair = (
             f" (wanted: {rules_path(claude_md)}). Offer the user the `memory-setup` skill; "
@@ -497,7 +509,8 @@ def output(store: Path, cwd: Path, claude_md: Path = CLAUDE_MD, write: bool = Tr
     elif terr:
         notes.append(
             f"Territory for this directory: **{terr}**. Its MEMORY.md is "
-            "auto-loaded; read its internals on demand."
+            + ("auto-loaded" if claude else "below")
+            + "; read its internals on demand."
         )
     elif all_t:
         repo = repo_root(cwd)
@@ -544,7 +557,7 @@ def output(store: Path, cwd: Path, claude_md: Path = CLAUDE_MD, write: bool = Tr
         "a reply arrived, a release shipped), update the memory that records its status "
         "before carrying on."
     )
-    if sys.platform == "win32":
+    if sys.platform == "win32" and claude:
         notes.append(
             "Run `mem` with the Bash tool, not PowerShell: it is a shell script, and only "
             "Bash has it on PATH."
@@ -556,10 +569,40 @@ def output(store: Path, cwd: Path, claude_md: Path = CLAUDE_MD, write: bool = Tr
             f"(cadence {RETRO_DUE_DAYS}d). Run the `memory-retro` skill when there is "
             "a natural pause."
         )
-    return ("# MEMORY STATUS\n\n" + "\n\n".join(f"- {n}" for n in notes)) if notes else ""
+    status = ("# MEMORY STATUS\n\n" + "\n\n".join(f"- {n}" for n in notes)) if notes else ""
+    if claude:
+        return status
+    return "\n\n".join(t for t in (status, *layer_for_agent(store, terr, all_t)) if t)
 
 
-def main() -> int:
+def layer_for_agent(store: Path, terr: str | None, all_t: list[str]) -> list[str]:
+    """ALWAYS.md and the territory's MEMORY.md, for an agent with no import to load them.
+
+    Claude Code loads both itself (a rules-file import, the silo symlink), and its hook output
+    is capped near 10,000 chars (HOOK_OUTPUT_LIMIT), so they never go through the hook there.
+    Antigravity has neither loader, and a SessionStart system message carried a 27 KB layer
+    whole in a live check (2026-12-28), so they go here, each under a heading naming its file."""
+    parts = []
+    if text := read(store / ALWAYS):
+        parts.append(f"# ALWAYS.md ({shown(store / ALWAYS)})\n\n{text}")
+    if terr and terr in all_t:
+        index = store / "territories" / terr / "MEMORY.md"
+        if text := read(index):
+            parts.append(f"# Territory {terr} ({shown(index)})\n\n{text}")
+    return parts
+
+
+def main(agent: str = "claude") -> int:
+    if agent == "antigravity":
+        from claude_hybrid_memory.hooks import antigravity
+
+        try:
+            data = json.loads(sys.stdin.read() or "{}")
+        except ValueError:
+            data = {}
+        cwd = Path(antigravity.cwd(data) or os.getcwd())
+        print(antigravity.session_start(output(STORE, cwd, agent=agent)))
+        return 0
     cwd = Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     text = output(STORE, cwd)
     if not text:

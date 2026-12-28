@@ -17,10 +17,10 @@
   <a href="docs/setup.md">Manual setup</a>
 </p>
 
-A memory system for [Claude Code](https://docs.claude.com/en/docs/claude-code). It replaces
-Claude Code's per-directory memory folders with one store per machine, organised by
-*territory* instead of by folder, with a `mem` CLI and four hooks that keep it accurate.
-Memories stay plain markdown.
+A memory system for [Claude Code](https://docs.claude.com/en/docs/claude-code) and
+[Antigravity](docs/antigravity.md). It replaces Claude Code's per-directory memory folders with
+one store per machine, organised by *territory* instead of by folder, with a `mem` CLI and hooks
+that keep it accurate. Memories stay plain markdown, and both tools can share one store.
 
 ## Is it for you?
 
@@ -79,7 +79,16 @@ PATH, such as `ln -s "$PWD/bin/mem" ~/.local/bin/mem`.
 **Want the store somewhere else?** Set `CLAUDE_MEMORY_STORE` before you run setup. That and the
 few other settings are in [`docs/commands.md`](docs/commands.md#settings).
 
-**Using Codex or Antigravity?** There is an untested, best-effort setup in
+**Using Antigravity?** The same plugin carries hooks for it:
+
+```sh
+agy plugin install https://github.com/mjnitz02/claude-hybrid-memory
+```
+
+then link `mem` onto your PATH and run `mem install`. [`docs/antigravity.md`](docs/antigravity.md)
+has the details and what differs from Claude Code.
+
+**Using Codex?** There is an untested, best-effort setup in
 [`docs/other-agents.md`](docs/other-agents.md). The store and `mem` work the same; the hooks do not carry over.
 
 **Updating:** `claude plugin update hybrid-memory@hybrid-memory`, then restart, or turn on

@@ -79,6 +79,15 @@ def test_new_writes_the_harness_receipt_when_in_a_session(fx: Fixture):
     assert not problems and meta["originSessionId"] == sid and "metadata" not in meta
 
 
+def test_new_takes_antigravitys_conversation_as_the_session(fx: Fixture):
+    sid = "7da12d52-bc7b-464f-b40d-a4bd616f5d8a"
+    env = {"ANTIGRAVITY_CONVERSATION_ID": sid}
+    rc, _, err = new(fx, "kit-from-agy", "-d", "From Antigravity.", env=env)
+    assert rc == 0, err
+    meta, _, problems = parse_frontmatter((fx.store / KIT / "kit-from-agy.md").read_text())
+    assert not problems and meta["originSessionId"] == sid
+
+
 def test_new_re_renders_a_rendered_territory(fx: Fixture):
     rc, _, err = run(mem_cmd("render", "console/kit", "--adopt", "--write"), fx.env())
     assert rc == 0, err

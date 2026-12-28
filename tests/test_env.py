@@ -142,3 +142,17 @@ def test_only_env_py_reads_the_locations():
     for f in src.rglob("*.py"):
         text = f.read_text(encoding="utf-8")
         assert f.name == "env.py" or '/ ".claude"' not in text, f
+
+
+def test_session_id_prefers_claude_code_then_antigravity(monkeypatch):
+    from claude_hybrid_memory.env import session_id
+
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    monkeypatch.delenv("ANTIGRAVITY_CONVERSATION_ID", raising=False)
+    assert session_id() == ""
+    monkeypatch.setenv("ANTIGRAVITY_CONVERSATION_ID", "agy")
+    assert session_id() == "agy"
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", " ")
+    assert session_id() == "agy"  # blank counts as unset
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "cc")
+    assert session_id() == "cc"

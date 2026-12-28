@@ -163,7 +163,9 @@ def check_delivery(root: Path, claude_md: Path | None = None) -> list[Finding]:
     want = session_start.layer(root)
     rules = session_start.rules_path(claude_md)
     found = session_start.importers(root, claude_md) if want else [rules]
-    if not found:
+    # No Claude Code config dir means no Claude Code, so nothing to import into: Antigravity's
+    # hook hands the layer over itself, and a Codex agent is told to read it.
+    if not found and claude_md.parent.is_dir():
         out.append(
             Finding(
                 ERROR,
