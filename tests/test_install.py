@@ -285,6 +285,10 @@ def test_dev_for_antigravity_never_replaces_an_installed_copy(home: Path):
     assert real.is_dir() and not real.is_symlink()
 
 
+@pytest.mark.skipif(
+    os.name == "nt",
+    reason="a file link needs admin or Developer Mode; _windows.py links by junction",
+)
 def test_dev_for_antigravity_is_quiet_when_mem_runs_the_checkout(home: Path, monkeypatch):
     bindir = home / "bin"
     bindir.mkdir(parents=True)
