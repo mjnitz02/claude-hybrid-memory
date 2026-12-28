@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from conftest import REPO, mem_cmd, run
+from conftest import REPO, SRC, mem_cmd, run
 
 from claude_hybrid_memory import install, storegit
 from claude_hybrid_memory.hooks import session_start
@@ -17,6 +17,7 @@ from claude_hybrid_memory.hooks import session_start
 MEM = "/opt/fixture/bin/mem"
 # a bare environment; Python cannot start in one on Windows
 BARE = dict(os.environ) if os.name == "nt" else {"PATH": "/usr/bin:/bin"}
+BARE["PYTHONPATH"] = str(SRC)  # `mem_cmd` runs with site-packages off
 
 
 @pytest.fixture

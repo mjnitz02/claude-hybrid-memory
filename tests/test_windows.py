@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 from pathlib import Path
 
 from conftest import Fixture
-from test_plugin import SH, script, shim_without_uv, stamp
+from test_plugin import Box, posix_only, script
 
 from claude_hybrid_memory._windows import slashes
 from claude_hybrid_memory.hooks import post_tool, session_start
@@ -34,19 +33,13 @@ def test_the_prefilter_sees_a_backslashed_store_path():
     assert post_tool._maybe_memory(slashes(raw))
 
 
-def test_the_shim_runs_a_windows_venv_in_utf8(tmp_path: Path):
-    f = shim_without_uv(tmp_path)
-    root = f.parent.parent.resolve()
-    (root / "uv.lock").write_text("")
-    venv = tmp_path / "c" / "claude-hybrid-memory" / "venv"
-    (venv / "Scripts").mkdir(parents=True)
-    script(venv / "Scripts" / "mem.exe", '#!/bin/sh\necho "$PYTHONUTF8 $*"\n')
-    stamp(venv, root)
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "XDG_CACHE_HOME": str(tmp_path / "c")}
-    p = subprocess.run(
-        [*SH, str(f), "audit"], capture_output=True, text=True, env={**env, "OS": "Windows_NT"}
-    )
-    assert p.stdout == "1 audit\n", p.stderr
+@posix_only
+def test_the_shim_turns_on_utf8_on_windows(tmp_path: Path):
+    box = Box(tmp_path)
+    script(box.saved, f"{script(tmp_path / 'py', '#!/bin/sh' + chr(10) + 'echo $PYTHONUTF8')}\n")
+    box.env["OS"] = "Windows_NT"
+    p = box.mem("audit")
+    assert p.stdout == "1\n", p.stderr
 
 
 def test_a_drive_silo_is_not_found_off_windows(fx: Fixture):

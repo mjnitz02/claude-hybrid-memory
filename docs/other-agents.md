@@ -24,7 +24,8 @@ this up for yourself". The steps are written so it can.
 
 ## 1. Install `mem` and create the store
 
-Needs `git` and [uv](https://docs.astral.sh/uv/). Keep the clone: `mem` runs from it.
+Needs `git` and Python 3.12 or newer, or [uv](https://docs.astral.sh/uv/), which can fetch one.
+Keep the clone: `mem` runs from it.
 
 **Choose where the store goes first.** The default is `~/.claude/memory`. Keep it if you use
 Claude Code too, so both share one memory. Otherwise put it anywhere you like by adding two
@@ -45,9 +46,12 @@ the project does; nothing about them needs Claude Code. All the settings are in
 ```sh
 git clone https://github.com/mjnitz02/claude-hybrid-memory
 cd claude-hybrid-memory
-uv tool install -e .
+mkdir -p ~/.local/bin && ln -s "$PWD/bin/mem" ~/.local/bin/mem   # any directory on your PATH
 mem install
 ```
+
+On Windows, use `uv tool install -e .` instead of the link: `ln -s` in Git Bash makes a copy,
+which cannot find the clone.
 
 `mem install` warns `install-no-plugin`. That is expected here. If there is a `~/.claude`
 folder it also writes a rules file in it, which only Claude Code reads.

@@ -10,9 +10,13 @@ import json
 import os
 import shutil
 import subprocess
+import sys
+import venv
+from dataclasses import dataclass
 from pathlib import Path
 
-from conftest import REPO
+import pytest
+from conftest import REPO, SRC, run
 
 from claude_hybrid_memory import install
 
@@ -48,7 +52,7 @@ def test_hooks_json_runs_each_mem_hook_through_the_shim():
             assert hook["asyncRewake"] is True and hook["timeout"] == 120
             assert hook["rewakeSummary"] == "Memory check"
             continue
-        # session start may build the venv on first run; the others fire constantly
+        # session start may have uv download a Python; the others fire constantly
         assert hook["timeout"] == (60 if event == "SessionStart" else 10)
 
 
@@ -60,65 +64,187 @@ def test_no_directory_a_plugin_would_misread():
 
 # Windows cannot exec a #!/bin/sh file; Claude Code runs bin/mem through Git Bash there.
 SH = [shutil.which("sh") or "sh"] if os.name == "nt" else []
+posix_only = pytest.mark.skipif(os.name == "nt", reason="fake interpreters are sh scripts")
 
 
-def script(f: Path, text: str) -> None:
+def script(f: Path, text: str) -> Path:
+    f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(text, newline="\n")  # sh chokes on the CRLF Windows would write
     f.chmod(0o755)
-
-
-def stamp(venv: Path, root: Path) -> None:
-    """Mark `venv` built for `root`, spelled as the shim's `pwd -P` does: /c/... in Git Bash."""
-    p = subprocess.run(["sh", "-c", "pwd -P"], cwd=root, capture_output=True, text=True)
-    (venv / ".plugin-root").write_text(p.stdout, newline="\n")
-
-
-def shim_without_uv(tmp_path: Path) -> Path:
-    """A copy of the plugin's shim on a box with no uv anywhere it looks."""
-    root = tmp_path / "plugin"
-    (root / "bin").mkdir(parents=True)
-    text = (REPO / "bin" / "mem").read_text()
-    text = text.replace(
-        '"$HOME/.local/bin/uv" /opt/homebrew/bin/uv /usr/local/bin/uv', "/nonexistent/uv"
-    )
-    assert "/nonexistent/uv" in text
-    f = root / "bin" / "mem"
-    script(f, text)
     return f
 
 
-def test_shim_without_uv_fails_open_and_says_why(tmp_path: Path):
-    f = shim_without_uv(tmp_path)
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "XDG_CACHE_HOME": str(tmp_path / "c")}
+@dataclass
+class Box:
+    """A machine with only what a test puts on it: a copy of the shim that looks in no real
+    directory, and a PATH holding just the tools the shim itself calls."""
 
-    def go(*args: str) -> subprocess.CompletedProcess:
-        return subprocess.run(
-            [*SH, str(f), *args], capture_output=True, text=True, env=env, input=""
+    tmp: Path
+
+    def __post_init__(self):
+        text = (REPO / "bin" / "mem").read_text(encoding="utf-8")
+        assert text.count(" /opt/homebrew/bin") == 2 and text.count(" /usr/local/bin") == 2
+        text = text.replace(" /opt/homebrew/bin", " /nonexistent")
+        text = text.replace(" /usr/local/bin", " /nonexistent")
+        self.shim = script(self.tmp / "plugin" / "bin" / "mem", text)
+        self.bin = self.tmp / "path"
+        self.bin.mkdir()
+        self.home_bin = self.tmp / ".local" / "bin"
+        self.saved = self.tmp / "c" / "claude-hybrid-memory" / "python-3.12"
+        self.env = {
+            "PATH": str(self.bin),
+            "HOME": str(self.tmp),
+            "XDG_CACHE_HOME": str(self.tmp / "c"),
+        }
+        if os.name != "nt":
+            for tool in ("mkdir", "mv", "readlink"):
+                (self.bin / tool).symlink_to(shutil.which(tool) or tool)
+
+    def python(self, f: Path, probe: str = 'printf %s "$0"') -> Path:
+        """A fake interpreter: `probe` answers the shim's version check, and running `mem`
+        prints who ran it, with what, and the stdin that reached it."""
+        return script(
+            f,
+            f'#!/bin/sh\nif [ "$2" = -c ]; then /bin/cat > /dev/null; {probe}; exit; fi\n'
+            'shift 2\necho "$0 $*"\n/bin/cat\n',
         )
 
-    p = go("hook", "session-start")
+    def uv(self, find: str, install: str = "exit 1") -> Path:
+        """A fake uv, logging each call."""
+        return script(
+            self.bin / "uv",
+            f'#!/bin/sh\necho "$*" >> "{self.tmp}/uv.log"\n'
+            f'case "$2" in find) {find} ;; install) {install} ;; esac\n',
+        )
+
+    def uv_calls(self) -> list[str]:
+        log = self.tmp / "uv.log"
+        return log.read_text().splitlines() if log.exists() else []
+
+    def mem(self, *args: str, stdin: str = "") -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [*SH, str(self.shim), *args], capture_output=True, text=True, env=self.env, input=stdin
+        )
+
+
+@pytest.fixture
+def box(tmp_path: Path) -> Box:
+    return Box(tmp_path)
+
+
+TOO_OLD, BROKEN = "exit 1", "echo 'pyenv: command not found' >&2; exit 127"
+
+
+@posix_only
+def test_shim_without_a_python_fails_open_and_says_why(box: Box):
+    box.python(box.bin / "python3", TOO_OLD)
+    p = box.mem("hook", "session-start")
     ctx = json.loads(p.stdout)["hookSpecificOutput"]["additionalContext"]
-    assert p.returncode == 0 and "needs uv" in ctx
-    p = go("hook", "post-tool")
+    assert p.returncode == 0 and "needs Python 3.12 or newer" in ctx
+    p = box.mem("hook", "post-tool")
     assert p.returncode == 0 and p.stdout == ""
-    p = go("audit")
-    assert p.returncode == 127 and "needs uv" in p.stderr
+    p = box.mem("audit")
+    assert p.returncode == 127 and "needs Python 3.12 or newer" in p.stderr
+    assert not box.saved.exists()
 
 
-def test_shim_fast_path_runs_the_stamped_venv(tmp_path: Path):
-    # a venv stamped for this root is exec'd directly, with no uv involved
-    f = shim_without_uv(tmp_path)
-    root = f.parent.parent.resolve()
-    (root / "uv.lock").write_text("")
-    venv = tmp_path / "c" / "claude-hybrid-memory" / "venv"
-    (venv / "bin").mkdir(parents=True)
-    script(venv / "bin" / "mem", '#!/bin/sh\necho "venv mem $*"\n')
-    stamp(venv, root)
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "XDG_CACHE_HOME": str(tmp_path / "c")}
-    p = subprocess.run([*SH, str(f), "log", "-n", "1"], capture_output=True, text=True, env=env)
-    assert p.stdout == "venv mem log -n 1\n", p.stderr
-    # a newer uv.lock means a dependency changed: the fast path is refused (and, with no
-    # uv here, the call fails rather than running a stale venv)
-    os.utime(root / "uv.lock", (2e9, 2e9))
-    p = subprocess.run([*SH, str(f), "log"], capture_output=True, text=True, env=env)
-    assert p.returncode == 127 and "venv mem" not in p.stdout
+@posix_only
+def test_shim_needs_no_uv_and_passes_the_payload_through(box: Box):
+    # the search must not eat the hook's stdin, and skips what does not run
+    box.python(box.bin / "python3.14", BROKEN)
+    box.python(box.bin / "python3.13", TOO_OLD)
+    good = box.python(box.bin / "python3")
+    p = box.mem("hook", "post-tool", stdin='{"a": 1}')
+    assert p.stdout == f'{good} hook post-tool\n{{"a": 1}}', p.stderr
+    assert box.saved.read_text() == f"{good}\n"
+
+
+@posix_only
+def test_shim_prefers_the_python_uv_names(box: Box):
+    box.python(box.bin / "python3.15")
+    managed = box.python(box.tmp / "uv-python")
+    box.uv(f'echo "{managed}"')
+    assert box.mem("audit").stdout == f"{managed} audit\n"
+    # --system: without it uv answers with the .venv of the repo the session is in
+    assert box.uv_calls() == ["python find --system --no-project >=3.12"]
+
+
+@posix_only
+def test_shim_carries_on_when_uv_fails(box: Box):
+    good = box.python(box.bin / "python3")
+    box.uv("exit 2")
+    assert box.mem("audit").stdout == f"{good} audit\n"
+    assert len(box.uv_calls()) == 1  # a Python was there, so nothing was downloaded
+
+
+@posix_only
+def test_shim_finds_a_python_that_is_not_on_path(box: Box):
+    good = box.python(box.home_bin / "python3.13")
+    assert box.mem("audit").stdout == f"{good} audit\n"
+
+
+@posix_only
+def test_shim_downloads_through_uv_only_where_there_is_time(box: Box):
+    managed = box.tmp / "managed"
+    box.python(box.tmp / "staged")
+    box.uv(
+        f'[ -x "{managed}" ] && echo "{managed}"',
+        f'/bin/cp "{box.tmp}/staged" "{managed}"',
+    )
+    for hook in ("post-tool", "stop", "session-end"):  # 10 s, or not worth it
+        assert box.mem("hook", hook).stdout == ""
+    assert not any("install" in c for c in box.uv_calls())
+    assert box.mem("hook", "session-start").stdout == f"{managed} hook session-start\n"
+
+
+@posix_only
+def test_shim_saves_its_answer_and_searches_again_when_it_goes(box: Box):
+    first = box.python(box.tmp / "first")
+    box.uv(f'echo "{first}"')
+    for _ in range(3):
+        assert box.mem("audit").stdout == f"{first} audit\n"
+    assert len(box.uv_calls()) == 1
+    first.unlink()  # an upgrade removed it
+    second = box.python(box.bin / "python3")
+    assert box.mem("audit").stdout == f"{second} audit\n"
+    assert box.saved.read_text() == f"{second}\n"
+
+
+@posix_only
+def test_shim_runs_when_it_cannot_save(box: Box):
+    good = box.python(box.bin / "python3")
+    (box.tmp / "c").write_text("a file where the cache directory goes")
+    p = box.mem("audit")
+    assert (p.stdout, p.stderr) == (f"{good} audit\n", "")
+
+
+@posix_only
+def test_shim_runs_through_a_symlink(box: Box):
+    # how a terminal gets `mem` without uv; the root has to come from the real file
+    py = box.python(box.bin / "python3")
+    script(py, py.read_text().replace("shift 2", "shift"))  # so it prints the script too
+    box.home_bin.mkdir(parents=True)
+    (box.home_bin / "hop").symlink_to(box.shim)
+    (box.home_bin / "mem").symlink_to("hop")  # relative, and two deep
+    box.shim = box.home_bin / "mem"
+    root = (box.tmp / "plugin").resolve()
+    assert box.mem("audit").stdout == f"{py} {root}/src/mem.py audit\n"
+
+
+@posix_only
+def test_shim_saves_the_interpreter_behind_a_virtualenv(box: Box):
+    # an activated project venv must not become what every hook runs on
+    venv.create(box.tmp / "project", symlinks=True, with_pip=False)
+    box.env["PATH"] = f"{box.tmp / 'project' / 'bin'}:{box.bin}"
+    shutil.copytree(REPO / "src", box.tmp / "plugin" / "src")
+    p = box.mem("--help")
+    assert p.returncode == 0 and "Claude memory store" in p.stdout, p.stderr
+    saved = Path(box.saved.read_text().strip())
+    assert saved.is_file() and not saved.is_relative_to(box.tmp)
+
+
+@pytest.mark.parametrize("extra", [{}, {"PYTHONSAFEPATH": "1"}])
+def test_the_entry_script_runs_from_src_alone(tmp_path: Path, extra: dict):
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"} | extra
+    rc, out, err = run([sys.executable, "-S", str(SRC / "mem.py"), "--help"], env, tmp_path)
+    assert rc == 0 and "Claude memory store" in out, err

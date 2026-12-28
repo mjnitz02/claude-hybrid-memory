@@ -3,40 +3,74 @@
 # this bin/ on the Bash tool's PATH. It finds its own root from $0, since the Bash tool's shell
 # gets no CLAUDE_PLUGIN_* variables (checked on 2.1.317).
 #
-# One venv, outside the store (creating it there would make an unset-up store look set up)
-# and outside CLAUDE_PLUGIN_DATA (absent in Bash calls, and named per install source). A
-# stamp records the root the venv was built for: when it matches and uv.lock is not newer,
-# this is a straight exec of the venv's `mem`. Otherwise `uv sync` rebuilds it first, which
-# is also what picks up a dependency change. Hooks fail open, so a missing uv never breaks a
-# session; SessionStart says why instead.
+# It needs a Python 3.12+ and nothing else: src/ is stdlib only and runs in place
+# (docs/stdlib-runtime.md, "Step 3"). The first call finds an interpreter, preferring uv's,
+# and saves its path; every later call reads that one line and execs it. The file is outside
+# the store (creating it there would make an unset-up store look set up) and outside
+# CLAUDE_PLUGIN_DATA (absent in Bash calls, and named per install source). Hooks fail open,
+# so a missing Python never breaks a session; SessionStart says why instead.
 set -u
 
-case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
-root=$(cd "$here/.." && pwd -P) || exit 0
-venv="${XDG_CACHE_HOME:-$HOME/.cache}/claude-hybrid-memory/venv"
-stamp="$venv/.plugin-root"
-mem="$venv/bin/mem"
-if [ "${OS:-}" = Windows_NT ]; then  # in Git Bash, which is how Claude Code runs this there
-  mem="$venv/Scripts/mem.exe"
-  export PYTHONUTF8=1
-fi
+self=$0
+case $self in */*) ;; *) self=./$self ;; esac
+while [ -L "$self" ]; do  # a symlink to this file, on a terminal's PATH
+  link=$(readlink "$self") || exit 0
+  case $link in /*) self=$link ;; *) self=${self%/*}/$link ;; esac
+done
+root=$(cd "${self%/*}/.." && pwd -P) || exit 0
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/claude-hybrid-memory"
+saved="$cache/python-3.12"  # named for the floor below, so raising it searches again
+[ "${OS:-}" = Windows_NT ] && export PYTHONUTF8=1  # Git Bash, how Claude Code runs this there
 
-built=
-[ -f "$stamp" ] && IFS= read -r built < "$stamp"
-if [ "$built" = "$root" ] && [ -x "$mem" ] && ! [ "$root/uv.lock" -nt "$stamp" ]; then
-  exec "$mem" "$@"
-fi
+py=
+[ -f "$saved" ] && IFS= read -r py < "$saved"
+# -S: nothing here uses site-packages, so whatever is installed there cannot matter
+[ -n "$py" ] && [ -x "$py" ] && exec "$py" -S "$root/src/mem.py" "$@"
 
 is_hook=0
 [ "${1:-}" = hook ] && is_hook=1
 
-uv=$(command -v uv 2>/dev/null)
-for c in "$HOME/.local/bin/uv" /opt/homebrew/bin/uv /usr/local/bin/uv; do
-  [ -n "$uv" ] && break
-  [ -x "$c" ] && uv=$c
-done
-if [ -z "$uv" ]; then
-  why="claude-hybrid-memory needs uv (https://docs.astral.sh/uv/), and none was found."
+# Run a candidate rather than trust its name: it may be too old, a pyenv shim for a version
+# that is not active, or the Microsoft Store stub. Sets $py to the real interpreter behind a
+# shim or a virtualenv. No stdin, which is the hook's payload.
+probe='import sys
+if sys.version_info < (3, 12): sys.exit(1)
+sys.stdout.write(getattr(sys, "_base_executable", "") or sys.executable)'
+try() {
+  py=$("$1" -S -c "$probe" < /dev/null 2> /dev/null) && [ -n "$py" ] && [ -x "$py" ]
+}
+
+# --system, or uv answers with the .venv of whatever repo this session is in.
+uv_find() {
+  found=$("$uv" python find --system --no-project '>=3.12' < /dev/null 2> /dev/null) &&
+    try "$found"
+}
+
+search() {
+  uv=$(command -v uv 2> /dev/null)
+  for c in "$HOME/.local/bin/uv" /opt/homebrew/bin/uv /usr/local/bin/uv; do
+    [ -n "$uv" ] && break
+    [ -x "$c" ] && uv=$c
+  done
+  [ -n "$uv" ] && uv_find && return 0
+  names="python3.15 python3.14 python3.13 python3.12 python3 python py"
+  for n in $names; do
+    command -v "$n" > /dev/null 2>&1 && try "$n" && return 0
+  done
+  # a Claude Code started from the Dock may not have the shell's PATH
+  for d in "$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin; do
+    for n in $names; do
+      [ -x "$d/$n" ] && try "$d/$n" && return 0
+    done
+  done
+  # Last, a download, where there is time for one: not in a hook with a 10 s timeout.
+  [ -n "$uv" ] || return 1
+  [ "$is_hook" = 0 ] || [ "${2:-}" = session-start ] || return 1
+  UV_PYTHON_INSTALL_BIN=0 "$uv" python install --quiet 3.13 < /dev/null >&2 && uv_find
+}
+
+if ! search "$@"; then
+  why="claude-hybrid-memory needs Python 3.12 or newer, and none was found. Install one from python.org, a package manager, or uv (https://docs.astral.sh/uv/)."
   if [ "$is_hook" = 1 ]; then
     [ "${2:-}" = session-start ] && printf '%s\n' \
       "{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"# MEMORY STATUS\\n\\n- **Memory is not running:** $why Tell the user.\"}}"
@@ -46,12 +80,6 @@ if [ -z "$uv" ]; then
   exit 127
 fi
 
-mkdir -p "$(dirname "$venv")" || exit 0
-if ! UV_PROJECT_ENVIRONMENT="$venv" "$uv" sync --project "$root" --frozen --no-dev --quiet \
-    >&2; then
-  [ "$is_hook" = 1 ] && exit 0
-  echo "mem: \`uv sync\` failed for $root" >&2
-  exit 1
-fi
-printf '%s\n' "$root" > "$stamp"
-exec "$mem" "$@"
+# Renamed into place, since hooks overlap. Not being able to save only costs the next search.
+{ mkdir -p "$cache" && printf '%s\n' "$py" > "$saved.$$" && mv -f "$saved.$$" "$saved"; } 2> /dev/null
+exec "$py" -S "$root/src/mem.py" "$@"
