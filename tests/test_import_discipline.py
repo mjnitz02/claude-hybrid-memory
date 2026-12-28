@@ -9,9 +9,10 @@ import statistics
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
-from conftest import Fixture, hook_cmd, run
+from conftest import SRC, Fixture, hook_cmd, mem_cmd, run
 
 PROBE = """
 import sys
@@ -110,15 +111,27 @@ def test_post_tool_rejects_an_ordinary_payload_before_parsing_it():
     )
 
 
+def test_mem_cmd_cannot_see_site_packages(fx: Fixture):
+    # What makes every `mem_cmd` test a check on the stdlib-only runtime: pyyaml is
+    # installed here (dev group), and the package must come from src/.
+    flags = mem_cmd()[: mem_cmd().index("-m")]
+    probe = (
+        "import importlib.util as u, claude_hybrid_memory as m; "
+        "print(u.find_spec('yaml') is None, m.__file__)"
+    )
+    rc, out, err = run([*flags, "-c", probe], fx.env())
+    assert rc == 0, err
+    hidden, where = out.strip().split(" ", 1)
+    assert hidden == "True" and Path(where).is_relative_to(SRC)
+
+
 def test_the_runtime_imports_only_the_stdlib():
     # docs/stdlib-runtime.md: mem runs on a plain Python 3.12+, so a third-party import
     # anywhere under src/, at any depth or inside a function, is a runtime dependency.
     import ast
-    from pathlib import Path
 
-    src = Path(__file__).resolve().parents[1] / "src"
     outside = []
-    for f in sorted(src.rglob("*.py")):
+    for f in sorted(SRC.rglob("*.py")):
         for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Import):
                 names = [a.name for a in node.names]
@@ -129,5 +142,5 @@ def test_the_runtime_imports_only_the_stdlib():
             for name in names:
                 top = name.split(".")[0]
                 if top != "claude_hybrid_memory" and top not in sys.stdlib_module_names:
-                    outside.append(f"{f.relative_to(src)}:{node.lineno} imports {name}")
+                    outside.append(f"{f.relative_to(SRC)}:{node.lineno} imports {name}")
     assert outside == []

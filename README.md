@@ -47,8 +47,9 @@ machines. Content is machine-local by design.
 
 ## Quick start
 
-**Needs:** macOS or Linux, `git`, [uv](https://docs.astral.sh/uv/) (it fetches Python 3.12+
-if you don't have it), and Claude Code 2.1.275 or later.
+**Needs:** macOS or Linux, `git`, Python 3.12 or newer, and Claude Code 2.1.275 or later. macOS
+does not come with a new enough Python. If you have [uv](https://docs.astral.sh/uv/), that is
+enough on its own: it is used first, and fetches a Python if you have none.
 
 ```sh
 claude plugin install hybrid-memory --marketplace mjnitz02/claude-hybrid-memory
@@ -58,8 +59,7 @@ Start a new session. It will say memory is not set up yet; run `/hybrid-memory:m
 (or just ask for it). Setup creates the store at `~/.claude/memory/`, gives it its own git
 history, and writes `~/.claude/rules/claude-hybrid-memory.md`, which imports the
 always-loaded layer into every session. It never edits your `CLAUDE.md`, and it is safe to
-re-run. The plugin carries the hooks and skills; the first hook call builds `mem`'s Python
-environment with uv, under `~/.cache/claude-hybrid-memory/`.
+re-run. The plugin carries the hooks and skills, and installs no Python packages.
 
 Then name your machine in `~/.claude/memory/MACHINE.md`, and bring in the memory you
 already have. `mem` is on the PATH inside Claude Code sessions, so run these through
@@ -73,7 +73,8 @@ mem migrate apply       # move everything in; `mem migrate undo --silo S` revert
 mem audit               # check the result
 ```
 
-For `mem` in your own terminal too, clone the repo and run `uv tool install -e .` in it.
+For `mem` in your own terminal too, clone the repo and link `bin/mem` into a directory on your
+PATH, such as `ln -s "$PWD/bin/mem" ~/.local/bin/mem`.
 
 **Want the store somewhere else?** Set `CLAUDE_MEMORY_STORE` before you run setup. That and the
 few other settings are in [`docs/commands.md`](docs/commands.md#settings).

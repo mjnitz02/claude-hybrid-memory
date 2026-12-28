@@ -2,7 +2,8 @@
 
 Run once per machine. Nothing here is shared between machines except this repo.
 
-Prerequisites: `uv` available, Claude Code 2.1.275 or later, and the `hybrid-memory` plugin
+Prerequisites: Python 3.12 or newer (or `uv`, which can fetch one), Claude Code 2.1.275 or
+later, and the `hybrid-memory` plugin
 (the plugin layout is described under "The plugin" below).
 
 ## The short path: the plugin, then `mem install`
@@ -75,19 +76,23 @@ hybrid-memory@hybrid-memory`, or turn on auto-update for the marketplace in `/pl
 - `skills/` is discovered as the plugin's skills, namespaced: `/hybrid-memory:memory-setup`.
 - `bin/mem` is a POSIX shim, and Claude Code puts `bin/` on the Bash tool's PATH, so
   sessions call `mem` as before. The Bash tool's shell gets no `CLAUDE_PLUGIN_*` variables,
-  so the shim finds its root from `$0`. It keeps one venv at
-  `${XDG_CACHE_HOME:-~/.cache}/claude-hybrid-memory/venv`: not in the store (creating that
-  would make an unset-up store look set up) and not in `CLAUDE_PLUGIN_DATA` (absent in Bash
-  calls, and named per install source). A stamp records the root the venv was built for;
-  when it matches and `uv.lock` is not newer, the shim execs the venv's `mem` directly.
-  Otherwise it runs `uv sync --frozen` first, which is also what picks up a dependency
-  change, and what happens once after each plugin update. With no uv, the session-start
-  hook says so and every other hook exits 0 silently.
+  so the shim finds its root from `$0`, following symlinks. It runs `src/mem.py` in place on
+  any Python 3.12+, with nothing installed. The first call finds an interpreter: the one `uv`
+  names if `uv` is there, then PATH, then `~/.local/bin`, `/opt/homebrew/bin` and
+  `/usr/local/bin`, then a `uv python install` (from session-start or the CLI only, since the
+  other hooks have 10 s). It saves the path in
+  `${XDG_CACHE_HOME:-~/.cache}/claude-hybrid-memory/python-3.12`, which later calls exec
+  directly, and searches again if that interpreter goes away. To make it choose again, delete
+  the file. With no Python, the session-start hook says so and every other hook exits 0
+  silently. Why it works this way: `stdlib-runtime.md`, "Step 3".
+- Until 2026-12-28 the shim built a venv with `uv sync`. A `venv/` left in
+  `~/.cache/claude-hybrid-memory/` is unused and can be deleted.
 - `prompts/` holds what `mem` hands to `claude -p`. It is not `agents/`, which a plugin
   loads as subagents.
 
-Outside Claude Code, `mem` is not on the PATH. For a terminal `mem`, run
-`uv tool install -e .` in a clone. Editable matters: `mem` finds `templates/` and `prompts/`
+Outside Claude Code, `mem` is not on the PATH. For a terminal `mem`, clone
+the repo and link the shim: `ln -s "$PWD/bin/mem" ~/.local/bin/mem`. With `uv`,
+`uv tool install -e .` works too, and on Windows it is the only way (Git Bash's `ln -s` copies). Editable matters: `mem` finds `templates/` and `prompts/`
 relative to its source.
 
 Run `claude plugin validate .` by hand when the plugin files change; CI runs only
@@ -161,8 +166,8 @@ current directory, and says when the retrospective is overdue. When the store is
 has no history, or the layer is not imported, it says so in one line and points the session
 at the `memory-setup` skill.
 
-`hooks/hooks.json` declares it, with a 60 s timeout because the first call after an
-install or update may build the venv (the other two hooks keep 10 s).
+`hooks/hooks.json` declares it, with a 60 s timeout because the first call may
+have `uv` download a Python (the other two hooks keep 10 s).
 
 Measured on the first machine (2026-10-21), as a uv tool: about 17 ms, against 23 ms for the
 old `/usr/bin/python3 tools/session_start.py`, mostly because the tool runs on Python 3.13

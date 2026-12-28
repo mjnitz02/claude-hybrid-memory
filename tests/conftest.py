@@ -19,6 +19,7 @@ import pytest
 from claude_hybrid_memory.harness import silo_name
 
 REPO = Path(__file__).resolve().parents[1]
+SRC = REPO / "src"
 
 
 FILES = {
@@ -150,7 +151,7 @@ class Fixture:
             CLAUDE_PROJECTS_DIR=str(self.projects),
             CLAUDE_PROJECT_DIR=str(cwd or self.repo),
         )
-        e.pop("PYTHONPATH", None)
+        e["PYTHONPATH"] = str(SRC)  # `mem_cmd` runs with site-packages off
         # set inside a Claude Code session; `mem new` writes it, so tests opt in explicitly
         e.pop("CLAUDE_CODE_SESSION_ID", None)
         return e
@@ -216,7 +217,9 @@ def run(cmd: list[str], env: dict[str, str], cwd: Path | None = None) -> tuple[i
 
 
 def mem_cmd(*args: str) -> list[str]:
-    return [sys.executable, "-m", "claude_hybrid_memory", *args]
+    """`mem` as a plain Python would run it: `-S` hides site-packages, so neither the dev
+    dependencies nor the installed package can stand in for something missing from src/."""
+    return [sys.executable, "-S", "-m", "claude_hybrid_memory", *args]
 
 
 def hook_cmd() -> list[str]:

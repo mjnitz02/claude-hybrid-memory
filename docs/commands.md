@@ -2,7 +2,7 @@
 
 `mem` is the `claude_hybrid_memory` package in `src/`. The `hybrid-memory` plugin runs it
 through `bin/mem`, which is on the PATH inside Claude Code sessions (setup.md, "The
-plugin"); for a terminal `mem`, `uv tool install -e .` in a clone. `mem --help` prints this
+plugin"); for a terminal `mem`, link `bin/mem` from a clone onto your PATH. `mem --help` prints this
 list too, grouped; `mem <command> --help` describes one. Flags (`--root`,
 `--json`, and `-t` on every command that takes a territory) may go before or after the
 command. `--json` gives machine output on most

@@ -1,14 +1,16 @@
 # A stdlib-only runtime
 
-Status: step 1 BUILT 2026-12-11 (see "Step 1 as built" below); steps 2 and 3 are
-outlines.
+Status: step 1 BUILT 2026-12-11 (see "Step 1 as built" below); step 2 BUILT 2026-12-28
+("Step 2 as built"); step 3 BUILT 2026-12-28 as option B ("Step 3 as built").
 
 Amends `direction.md` §10 (Language). The language does not change: this is about what the
 Python needs around it.
 
 ## The goal
 
-`mem` should run on a plain Python 3.12 or newer, with no third-party packages and no `uv`.
+`mem` should run on a plain Python 3.12 or newer, with no third-party packages, and without
+requiring `uv`. (Until 2026-12-28 the goal said "no `uv`". It is now "`uv` is optional": the
+requirement is a Python, and `uv` is one way to have one.)
 `uv`, `pyproject.toml` and the dev tooling stay for development. Only the runtime gets
 smaller.
 
@@ -52,27 +54,9 @@ those they have.
 ## Three steps, each its own change
 
 1. **Drop `pyyaml` and stay on `uv`.** Detailed below.
-2. **Settle the supported test matrix, still on `uv`.** CI today runs `ubuntu-latest` on 3.12
-   and 3.13, plus a macOS 3.13 job that runs only on push to main and is not required.
-   Candidates:
-   - 3.12, 3.13 and 3.14 on ubuntu.
-   - A guard that the runtime imports nothing outside the stdlib: run the CLI subprocess
-     tests with `python -S` and `PYTHONPATH=src`, so site-packages are invisible.
-   - Optionally, one job on ubuntu-24.04's own `/usr/bin/python3` (3.12) with no `uv` at
-     all, kept out of the required checks.
-
-   Every matrix entry is a required check name. Change the ruleset in the same commit, and
-   read `meta/repo-automation` before touching either.
-3. **Drop `uv` from the runtime.** `bin/mem` finds a Python 3.12+ and runs `src/` directly,
-   with no venv, no stamp and no sync. To work out when we get there:
-   - The search order, e.g. `python3.14`, `python3.13`, `python3.12`, then `python3`, each
-     version-checked.
-   - Whether `uv` stays as a last-resort source of an interpreter
-     (`uv run --no-project --python 3.12`).
-   - What SessionStart says when nothing qualifies (today's "Memory is not running" line is
-     the model).
-   - What happens to the venv under `~/.cache/claude-hybrid-memory/` on machines that
-     already have one.
+2. **Settle the supported test matrix, still on `uv`.** See "Step 2 as built".
+3. **Make `uv` optional at runtime.** `bin/mem` finds a Python 3.12+ and runs `src/`
+   directly. See "Step 3" at the end.
 
 ## Step 1: drop `pyyaml`
 
@@ -284,3 +268,135 @@ The conversion is a manual step the system depends on, so it goes in `setup.md`.
 - **`uv.lock`.** Homebrew's `uv` 0.8.17 rewrites the lock from `revision = 5` to `3`, so it
   was re-locked with `uvx --from 'uv>=0.9' uv lock` (0.13.14). The only change is pyyaml
   moving to the dev group.
+
+## Step 2 as built, 2026-12-28
+
+- **The matrix is 3.12, 3.13, 3.14 and 3.15 on ubuntu**, each a required check. 3.15 is in
+  because it is already what a user gets: Homebrew's `python3` is 3.15.2 on the maintainer's
+  machine. The macOS and Windows jobs stay on 3.13 and stay not required.
+- **Every test that runs the CLI runs it as a plain Python would.** `mem_cmd` in
+  `tests/conftest.py` starts `python -S` with `PYTHONPATH=src`, so site-packages are
+  invisible. This is in every job, not a separate one. It backs up the import scan in
+  `test_import_discipline.py`, which cannot see a dynamic import, and shows that `src/` runs
+  without being installed. `test_mem_cmd_cannot_see_site_packages` checks the hiding works.
+- **Moved to step 3:** the job with no `uv` at all. `bin/mem` cannot pass it until then.
+- **Ruleset.** `ubuntu-latest / py3.14` and `ubuntu-latest / py3.15` have to be added to the
+  `main` ruleset. Do it once this has merged: required earlier, they block any open PR whose
+  branch does not have the new jobs.
+
+## Step 3: make `uv` optional
+
+Option B, decided and built 2026-12-28. The aim: the README says "you need Python 3.12 or newer", and
+someone who has `uv` needs nothing else, as today.
+
+### What "use `uv` when it is there" could mean
+
+**A. Two ways to run.** With `uv`, keep today's path: build a venv with `uv sync`, then exec
+its `mem`. Without it, find a Python and run `src/`.
+
+- For: nothing changes on a machine that has `uv`.
+- Against: two runtimes to test and debug, and the one the maintainer uses is not the one a
+  user without `uv` gets. The venv, its stamp and the `uv sync` after every plugin update
+  all stay, to install a package that has no dependencies.
+
+**B. One way to run, and `uv` is the first place to look for a Python.** `uv` answers "which
+interpreter?", then every machine runs `src/` the same way.
+
+- For: one runtime. No venv and no sync for anyone. `uv` is still preferred when present, and
+  can still download a Python when there is none.
+- Against: it changes the path on machines that work today.
+
+**Decided 2026-12-28: B.** It keeps the preference for `uv` without keeping a second runtime.
+
+### How B would work
+
+1. **Use the saved interpreter.** `bin/mem` reads one path from
+   `~/.cache/claude-hybrid-memory/` and, if it is still executable, execs it on `src/`.
+   Every call after the first stops here.
+2. **Otherwise search**, taking the first that runs and reports 3.12 or newer:
+   1. `uv python find --system --no-project '>=3.12'`, if `uv` is found;
+   2. `python3.15` down to `python3.12`, then `python3`, on PATH;
+   3. the same names in `/opt/homebrew/bin`, `/usr/local/bin` and `~/.local/bin`, because a
+      Claude Code started from the Dock may not have the shell's PATH;
+   4. `uv python install`, if `uv` is there but no Python is.
+3. **Save the interpreter's own `sys.executable`**, not the name that found it, written to a
+   temporary file and renamed, since hooks can overlap. Put the floor in the file name
+   (`python-3.12`), so raising the floor searches again.
+4. **If nothing qualifies**, fail open as now. SessionStart says memory is not running and
+   that it needs Python 3.12+, with `uv` as one way to get it.
+
+### Measured, 2026-12-28
+
+One Mac, post-tool hook on a Read outside the store, medians of 60 runs:
+
+| Path | Time |
+|---|---|
+| Today: `bin/mem`, stamped venv (uv's 3.13.7) | 19.5 ms |
+| Prototype of B, saved interpreter, the same 3.13.7 | 19.6 to 19.8 ms |
+| Prototype of B, saved interpreter, Homebrew 3.14.7 | 24.1 to 24.3 ms |
+| `uv python find` on its own | 5.7 ms |
+
+So B costs nothing on the same interpreter, and the choice of interpreter matters more than
+the venv does.
+
+What the search has to survive, all seen on that machine:
+
+- **`uv` picks up the current directory's `.venv`.** Both `uv python find` without `--system`
+  and `uv run --no-project` returned the project's own interpreter. Hooks run in whatever
+  repo the user is in, so only the `--system` form is safe.
+- **A name on PATH may not run.** pyenv leaves a `python3.13` shim that exits with "command
+  not found" when that version is not active. Run each candidate; do not just look for it.
+- **`uv python find` can fail for the same reason.** Asked for a version that did not exist,
+  it stopped with an error on a broken pyenv shim. Treat any failure as "not found" and go on.
+- **pyenv shims are slow:** 62 ms to start, against 10 to 15 ms for a real interpreter. This
+  is why step 3 above saves `sys.executable`.
+- **A saved path can disappear** when Homebrew or `uv` upgrades. The check in step 1 covers it.
+
+### Details, as they stood before building
+
+- **Starting `src/`.** The prototype used a small `src/mem.py`: Python puts a script's own
+  directory on `sys.path`, so nothing is exported. Setting `PYTHONPATH` in the shim would
+  leak into the `git` and `claude -p` processes `mem` starts.
+- **`mem` in a terminal.** `uv tool install -e .` keeps working for people with `uv`. For the
+  rest, a symlink to `bin/mem` is the obvious answer, but the shim takes its root from `$0`
+  without following links, so it would look in the wrong place. It has to resolve them.
+- **Windows.** Unverified. It needs `python` and `py -3` in the search, and `python` may be
+  the Microsoft Store stub, which is not a Python. `_windows.py` patches a private pathlib
+  attribute, so that job should also run the newest supported Python.
+- **Old venvs** in `~/.cache/claude-hybrid-memory/venv` are left alone. `setup.md` says they
+  can be deleted.
+
+### Tests
+
+- Shim tests with fake interpreters: too old, broken, missing, saved path gone, `uv` present,
+  `uv` absent, `uv` failing.
+- A CI job that never installs `uv` and uses `bin/mem` for real on the runner's own `python3`,
+  as the Windows smoke test does. Whether it is a required check is open. It is the only
+  proof of "you need a Python, not `uv`".
+
+### Rollout
+
+On the maintainer's machine the plugin is a symlink to the checkout, so editing `bin/mem`
+changes every running session at once. Build and test the new shim in a scratch copy, then
+swap it in.
+
+Docs to change with it: `README.md` (Needs, Quick start), `setup.md` (Prerequisites, the
+plugin, step 3), `other-agents.md`, `commands.md`.
+
+### Step 3 as built, 2026-12-28
+
+- **`bin/mem`** follows "How B would work". `src/mem.py` is what it runs, with `-S`, so
+  nothing in the interpreter's site-packages can matter.
+- **Added while building:**
+  - The probe saves the interpreter *behind* a virtualenv (`sys._base_executable`).
+    Otherwise a session started with a project's venv active would tie every later hook to it.
+  - The search runs with no stdin. A hook's payload arrives there, and a candidate could
+    have read it.
+  - The `uv` download is only tried from session-start (60 s timeout) or the CLI. The other
+    hooks would be killed partway, on every call.
+- **A symlink to `bin/mem` works**, so a terminal `mem` needs no `uv`. `uv tool install -e .`
+  still does.
+- **Tests.** `tests/test_plugin.py` runs the shim against fake interpreters and a fake `uv`.
+  `tests/smoke.sh` uses the plugin for real in a throwaway home. CI runs it on ubuntu with no
+  `uv` (`ubuntu-latest / no uv`), and on Windows before and after `uv` is installed.
+- **Windows** is covered by those two CI runs only. Nobody has run it by hand.
