@@ -46,6 +46,16 @@ tasks:
     cmds:
       - '{{.MEM}} install --dev --dry-run --repo {{.ROOT_DIR}}'
 
+  install-agy:
+    desc: 'Dev install for Antigravity: link this checkout as its plugin, then set up or repair the store'
+    cmds:
+      - '{{.MEM}} install --dev --agent antigravity --repo {{.ROOT_DIR}}'
+
+  install-agy-check:
+    desc: What `task install-agy` would change, writing nothing
+    cmds:
+      - '{{.MEM}} install --dev --agent antigravity --dry-run --repo {{.ROOT_DIR}}'
+
   # ---- Linting ----
 
   lint:

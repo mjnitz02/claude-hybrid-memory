@@ -242,6 +242,59 @@ def test_dev_never_replaces_a_real_directory(home: Path):
     assert real.is_dir() and not real.is_symlink()
 
 
+def mem_on_path(monkeypatch, where: Path | None) -> None:
+    """What `shutil.which("mem")` answers; everything else still finds git."""
+    which = install.shutil.which
+    monkeypatch.setattr(
+        install.shutil,
+        "which",
+        lambda n, *a, **k: (str(where) if where else None) if n == "mem" else which(n, *a, **k),
+    )
+
+
+def agy_dev(home: Path, dry: bool = False):
+    claude = home / ".claude"
+    agy = home / ".gemini" / "config" / "plugins" / "hybrid-memory"
+    return install.run(claude / "memory", REPO, claude, Path(MEM), dry, True, "antigravity", agy)
+
+
+def test_dev_for_antigravity_links_the_checkout_where_agy_installs(home: Path, monkeypatch):
+    mem_on_path(monkeypatch, None)
+    agy = home / ".gemini" / "config" / "plugins" / "hybrid-memory"
+    dry = agy_dev(home, dry=True)
+    assert "install-dev-link" in codes(dry) and "install-no-plugin" not in codes(dry)
+    assert not home.exists()
+    f = agy_dev(home)
+    assert agy.is_symlink() and agy.resolve() == REPO.resolve()
+    assert not (home / ".claude" / "skills" / "hybrid-memory").exists()
+    assert "plugin present (antigravity); not installed for Claude Code" in [x.message for x in f]
+    assert "install-no-plugin" not in codes(f)
+    # Antigravity gives the agent no plugin bin/, so a missing `mem` is said, with the fix
+    [warn] = [x for x in f if x.code == "install-mem-path"]
+    assert "no `mem` on PATH" in warn.message and "ln -sf" in warn.message
+    again = agy_dev(home)
+    assert "install-dev-link" not in codes(again)
+
+
+def test_dev_for_antigravity_never_replaces_an_installed_copy(home: Path):
+    real = home / ".gemini" / "config" / "plugins" / "hybrid-memory"
+    real.mkdir(parents=True)
+    f = agy_dev(home)
+    [err] = [x for x in f if x.code == "install-dev-link"]
+    assert err.level == "error" and "agy plugin uninstall hybrid-memory" in err.message
+    assert real.is_dir() and not real.is_symlink()
+
+
+def test_dev_for_antigravity_is_quiet_when_mem_runs_the_checkout(home: Path, monkeypatch):
+    bindir = home / "bin"
+    bindir.mkdir(parents=True)
+    (bindir / "mem").symlink_to(REPO / "bin" / "mem")
+    mem_on_path(monkeypatch, bindir / "mem")
+    f = agy_dev(home)
+    assert "install-mem-path" not in codes(f)
+    assert any(x.message == "`mem` on PATH runs this checkout" for x in f)
+
+
 def test_existing_gitignore_gets_missing_patterns(home: Path):
     do(home)
     ignore = home / ".claude" / "memory" / ".gitignore"

@@ -20,6 +20,10 @@ for step 1b.
 To work on the repo instead, `task install` from a checkout runs `mem install --dev`. That
 also symlinks the checkout to `~/.claude/skills/hybrid-memory`, which Claude Code loads as
 `hybrid-memory@skills-dir`, so edits are live (`task install-check` is the dry run).
+`task install-agy` (`mem install --dev --agent antigravity`) does the same for Antigravity: it
+symlinks the checkout to `~/.gemini/config/plugins/hybrid-memory`, where `agy plugin install`
+would put a copy, and says whether `mem` on your PATH runs the checkout
+([`antigravity.md`](antigravity.md)).
 
 Every step looks before it changes anything, so it is also the repair: re-run it when
 anything below has drifted. What is already right is reported and left alone. It never

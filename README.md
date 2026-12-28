@@ -149,7 +149,8 @@ The full list is in [`docs/commands.md`](docs/commands.md).
 
 A single-maintainer project, open in case the approach helps someone. Issues are welcome;
 open one before a non-trivial PR. To work on it, clone the repo and run `uv run task install`: it
-loads your checkout as the plugin (`hybrid-memory@skills-dir`), so edits are live. See [CONTRIBUTING](.github/CONTRIBUTING.md).
+loads your checkout as the plugin (`hybrid-memory@skills-dir`), so edits are live. `uv run task
+install-agy` does the same for Antigravity. See [CONTRIBUTING](.github/CONTRIBUTING.md).
 
 ## License
 

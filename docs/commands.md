@@ -154,6 +154,8 @@ drop-in for pre-commit that reads the same `.pre-commit-config.yaml`.
     task hooks        # git hooks: lint + secret scan on commit
     task install         # dev install: load this checkout as the plugin, then `mem install`
     task install-check   # what `task install` would change, writing nothing
+    task install-agy     # the same for Antigravity: link this checkout as its plugin
+    task install-agy-check  # what `task install-agy` would change, writing nothing
 
 Each linter also runs on its own; `check` runs all of them through the hooks:
 
