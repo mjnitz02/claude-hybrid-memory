@@ -34,7 +34,9 @@ def test_plugin_and_marketplace_name_the_same_plugin():
     [entry] = market["plugins"]
     assert entry["name"] == install.PLUGIN and entry["source"] == "./"
     assert entry["description"] == plugin["description"]
-    # no version: every commit on main is a release (direction §16, 2026-11-03)
+    # No version: a version pins users to it until it changes, so without one Claude Code
+    # versions the plugin by commit sha and every commit on main reaches users. Releases
+    # are tags cut by .github/workflows/release.yml, not a manifest field (setup.md).
     assert "version" not in plugin and "version" not in entry
 
 
@@ -63,7 +65,7 @@ def test_antigravity_manifest_names_the_same_plugin():
     assert {k: ag[k] for k in ("author", "homepage", "repository")} == {
         k: claude[k] for k in ("author", "homepage", "repository")
     }
-    assert "version" not in ag  # every commit on main is a release here too
+    assert "version" not in ag  # same as Claude Code's: main is what users get
     assert (REPO / ag["logo"]).is_file()
 
 

@@ -1,0 +1,74 @@
+---
+name: Release
+# Tags the tip of main as the next version and cuts a GitHub release with notes
+# generated from the merged PRs. Nothing in a pull request has to bump a version:
+# the number is worked out here, from the existing tags.
+#
+# The release is a marker, not what users install. The plugin manifests carry no
+# `version`, so Claude Code versions the plugin by commit sha and every commit on
+# main reaches users (docs/setup.md, "The plugin"). Writing a version into
+# plugin.json would pin users to it, and this workflow cannot commit to main anyway.
+#
+# There is no daily sweep, unlike cbz-tagger's. A merge done with GITHUB_TOKEN
+# (Dependabot auto-merge) does not fire `push`, but those PRs only touch dev tools
+# and Actions here, never the runtime (dependencies = []). The next human merge
+# releases them, or run this by hand.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+# One release at a time, so two merges in quick succession cannot both claim the
+# same version number.
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # The current tip of main rather than the commit that triggered the
+          # run, so a queued run never releases a stale commit.
+          ref: main
+          fetch-depth: 0  # all tags, to find the latest release
+      - name: Work out the next version
+        id: plan
+        run: |
+          if [ -n "$(git tag --points-at HEAD --list 'v*')" ]; then
+            echo "$(git rev-parse --short HEAD) is already released. Nothing to do."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Next patch after the newest release tag...
+          LATEST=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
+          NEXT=""
+          if [ -n "$LATEST" ]; then
+            IFS='.' read -r MAJOR MINOR PATCH <<< "${LATEST#v}"
+            NEXT="${MAJOR}.${MINOR}.$((PATCH + 1))"
+          fi
+
+          # ...unless pyproject.toml asks for something higher, which is how a
+          # minor or major release is made (task bump-minor / bump-major).
+          FLOOR=$(grep -E '^version = ' pyproject.toml | sed -E 's/version = "(.*)"/\1/')
+          VERSION=$(printf '%s\n' "$NEXT" "$FLOOR" | sort -V | tail -n1)
+          echo "Latest release: ${LATEST:-none}, pyproject.toml: $FLOOR, releasing: $VERSION"
+          echo "release=true" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Create release
+        if: steps.plan.outputs.release == 'true'
+        run: |
+          gh release create "v$VERSION" \
+            --target "$SHA" \
+            --title "$VERSION" \
+            --generate-notes
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          SHA: ${{ steps.plan.outputs.sha }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

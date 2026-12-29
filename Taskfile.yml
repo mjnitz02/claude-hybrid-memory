@@ -108,3 +108,18 @@ tasks:
     cmds:
       - task: pre-commit
       - task: test
+
+  # ---- Release ----
+
+  # Every merge to main is released as the next patch, numbered from the git tags
+  # (.github/workflows/release.yml). These raise the version in pyproject.toml (and
+  # uv.lock), which makes the next release start a new minor or major series.
+  bump-minor:
+    desc: Make the next release a new minor version (e.g. 1.0.x -> 1.1.0)
+    cmds:
+      - uv version --bump minor
+
+  bump-major:
+    desc: Make the next release a new major version (e.g. 1.2.x -> 2.0.0)
+    cmds:
+      - uv version --bump major

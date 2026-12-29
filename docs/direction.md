@@ -756,6 +756,14 @@ Settled 2026-10-21 unless marked open.
      stamped fast path (p50 17.7 ms against 14.6 ms for the uv tool) and `uv sync` when the
      root or `uv.lock` changes. Not `CLAUDE_PLUGIN_DATA`: the Bash tool's shell never gets it.
    - **No `version`**, so each commit on `main` is a release, by sha (checked).
+     *Amended 2026-12-28:* the manifests still carry no `version`, but releases are now
+     git tags: `.github/workflows/release.yml` tags each merge to `main` as the next patch,
+     starting at v1.0.0, with `pyproject.toml` holding major.minor (`task bump-minor`,
+     `task bump-major`). **Why:** the maintainer's other public repos release on merge, and
+     tags give a changelog and a named point to refer to. A manifest `version` would pin
+     users to it and need a commit to `main` per release, which the ruleset allows no actor.
+     Submitting to Anthropic's plugin directory was considered and dropped the same day;
+     the repo's own marketplace stays the only channel.
    - **Named `hybrid-memory`.** `claude-hybrid-memory` was the first choice, but a plugin
      name starting `claude-` is reserved and `claude plugin validate` refuses it. Repo,
      package and paths keep the long name.

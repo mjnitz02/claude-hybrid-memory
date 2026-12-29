@@ -84,7 +84,7 @@ agy plugin uninstall hybrid-memory
 agy plugin install https://github.com/mjnitz02/claude-hybrid-memory
 ```
 
-Every commit to `main` is a release. The `mem` link keeps working, since the path does not change.
+This installs whatever is on `main`; releases are tags marking it (setup.md, "The plugin"). The `mem` link keeps working, since the path does not change.
 
 ## Skills
 
