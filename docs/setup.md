@@ -70,10 +70,19 @@ resolve to its directory.
 The repo is both the plugin and its own marketplace (`.claude-plugin/plugin.json` and
 `marketplace.json`, both named `hybrid-memory`; a name starting `claude-` is reserved for
 Anthropic's own, so `claude plugin validate` refuses it). The plugin has **no `version`**:
-Claude Code then versions it by commit sha, so every commit on `main` is a release and
-there is nothing to bump (checked 2026-11-03: `claude plugin update` moved an install from
-one commit's sha to the next). Users update with `claude plugin update
+Claude Code then versions it by commit sha, so every commit on `main` reaches users
+(checked 2026-11-03: `claude plugin update` moved an install from one commit's sha to the
+next). A `version` would pin users to it until it changed, so it would need a commit to
+`main` on every release. Users update with `claude plugin update
 hybrid-memory@hybrid-memory`, or turn on auto-update for the marketplace in `/plugin`.
+
+Releases are tags. `.github/workflows/release.yml` tags each merge to `main` as the next
+patch (`v1.0.1`, `v1.0.2`, ...) and cuts a GitHub release whose notes list the merged PRs.
+`pyproject.toml` holds only major.minor: a PR that earns a new minor or major runs
+`task bump-minor` or `task bump-major`, and the workflow releases whichever is higher, the
+next patch or that version. Dependabot merges do not trigger it (a merge by `GITHUB_TOKEN`
+fires no `push`); they only touch dev tools, and the next merge or a manual run releases
+them.
 
 - `hooks/hooks.json` declares the three hooks, each running `"${CLAUDE_PLUGIN_ROOT}/bin/mem"
   hook <name>`. `tests/test_plugin.py` holds it to `install.HOOKS`.

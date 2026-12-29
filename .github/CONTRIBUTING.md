@@ -27,6 +27,12 @@ task hooks   # git hooks (prek): lint + secret scan on commit
 task check   # what CI runs
 ```
 
+Every merge to `main` is released as the next patch version, numbered from the git
+tags, so an ordinary PR never touches a version. A PR that adds something large runs
+`task bump-minor` (or `task bump-major` for a breaking change) so the release after it
+starts a new series. The plugin manifests stay without a `version`: see
+[`docs/setup.md`](../docs/setup.md), "The plugin".
+
 Tests use synthetic fixture stores only. Never put real memory content in this
 repo: memories are machine-local by design.
 

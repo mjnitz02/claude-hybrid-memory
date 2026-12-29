@@ -92,7 +92,8 @@ has the details and what differs from Claude Code.
 [`docs/other-agents.md`](docs/other-agents.md). The store and `mem` work the same; the hooks do not carry over.
 
 **Updating:** `claude plugin update hybrid-memory@hybrid-memory`, then restart, or turn on
-auto-update for the marketplace in `/plugin`. Every commit to `main` is a release.
+auto-update for the marketplace in `/plugin`. The plugin follows `main`; each merge is also
+tagged as a [release](https://github.com/mjnitz02/claude-hybrid-memory/releases) with notes.
 
 **Set up before the plugin** (with `make install`)? Install the plugin as above, then run
 `mem install` once from a session: it removes the old `mem` hooks from

@@ -1,6 +1,10 @@
+# `version` is major.minor only. The patch number is assigned by the release
+# workflow from the git tags, so it never needs touching for an ordinary change.
+# To cut a new minor or major release, run `task bump-minor` or `task bump-major`
+# in the PR that earns it. The plugin manifests carry no version (docs/setup.md).
 [project]
 name = "claude-hybrid-memory"
-version = "0.1.0"
+version = "1.0.0"
 description = "A hybrid memory system for Claude Code: territories, routers, hooks and the mem CLI."
 license = "MIT"
 readme = "README.md"
